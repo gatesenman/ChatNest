@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-focus-tile"
+description = "Enables the focus_tile command without any pre-configured scope."
+commands.allow = ["focus_tile"]
+
+[[permission]]
+identifier = "deny-focus-tile"
+description = "Denies the focus_tile command without any pre-configured scope."
+commands.deny = ["focus_tile"]

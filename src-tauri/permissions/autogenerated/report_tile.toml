@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-tile"
+description = "Enables the report_tile command without any pre-configured scope."
+commands.allow = ["report_tile"]
+
+[[permission]]
+identifier = "deny-report-tile"
+description = "Denies the report_tile command without any pre-configured scope."
+commands.deny = ["report_tile"]

@@ -1,0 +1,191 @@
+import type { CSSProperties } from "react";
+import type { ThemeId } from "./types.ts";
+
+export type Theme = {
+  id: ThemeId;
+  label: string;
+  feel: string;
+  swatch: string;
+  light: boolean;
+  vars: Record<string, string>;
+};
+
+const shared = {
+  "--danger": "#e5484d",
+  "--sidebar-w": "68px",
+  "--titlebar-h": "40px",
+  "--tile-size": "44px",
+};
+
+export const THEMES: Theme[] = [
+  {
+    id: "classic",
+    label: "Classic",
+    feel: "Dark & orange",
+    swatch: "#f0a73a",
+    light: false,
+    vars: {
+      ...shared,
+      "--sb": "#141312",
+      "--sb-line": "#262421",
+      "--sb-bar": "#121110",
+      "--sb-bar-ink": "#cfcac2",
+      "--sb-plate": "#23221f",
+      "--sb-add": "#4a4741",
+      "--sb-add-ink": "#8f8b84",
+      "--sb-sleep": "#3b3833",
+      "--sb-sleep-ink": "#d9d4ca",
+      "--sb-blend": "#2a2825",
+      "--sb-accent": "#f0a73a",
+      "--sb-accent-ink": "#1b1305",
+      "--sb-edge": "#3a3732",
+      "--pane": "#1d1c1a",
+      "--panel": "#242320",
+      "--text": "#f3f0ea",
+      "--muted": "#a8a39a",
+    },
+  },
+  {
+    id: "ocean",
+    label: "Ocean",
+    feel: "Calm blue",
+    swatch: "#4cc2ff",
+    light: false,
+    vars: {
+      ...shared,
+      "--sb": "#0d1726",
+      "--sb-line": "#1a2638",
+      "--sb-bar": "#0a121e",
+      "--sb-bar-ink": "#c9d8ea",
+      "--sb-plate": "#172437",
+      "--sb-add": "#2f4664",
+      "--sb-add-ink": "#7f97b5",
+      "--sb-sleep": "#22344d",
+      "--sb-sleep-ink": "#bfe6ff",
+      "--sb-blend": "#172437",
+      "--sb-accent": "#4cc2ff",
+      "--sb-accent-ink": "#041018",
+      "--sb-edge": "#22344d",
+      "--pane": "#101820",
+      "--panel": "#152233",
+      "--text": "#e7eef6",
+      "--muted": "#8ea3b8",
+    },
+  },
+  {
+    id: "forest",
+    label: "Forest",
+    feel: "Soft green",
+    swatch: "#5fd39a",
+    light: false,
+    vars: {
+      ...shared,
+      "--sb": "#0f1a15",
+      "--sb-line": "#1c2a22",
+      "--sb-bar": "#0b1410",
+      "--sb-bar-ink": "#cfe3d8",
+      "--sb-plate": "#19271f",
+      "--sb-add": "#2e4639",
+      "--sb-add-ink": "#7fa290",
+      "--sb-sleep": "#24382d",
+      "--sb-sleep-ink": "#c9f0da",
+      "--sb-blend": "#19271f",
+      "--sb-accent": "#5fd39a",
+      "--sb-accent-ink": "#062116",
+      "--sb-edge": "#24382d",
+      "--pane": "#121a16",
+      "--panel": "#18241d",
+      "--text": "#e7f3ec",
+      "--muted": "#8eab9a",
+    },
+  },
+  {
+    id: "lavender",
+    label: "Lavender",
+    feel: "Gentle purple",
+    swatch: "#b39dff",
+    light: false,
+    vars: {
+      ...shared,
+      "--sb": "#17152a",
+      "--sb-line": "#25223b",
+      "--sb-bar": "#121022",
+      "--sb-bar-ink": "#dcd6f5",
+      "--sb-plate": "#232039",
+      "--sb-add": "#3e3961",
+      "--sb-add-ink": "#9089b8",
+      "--sb-sleep": "#312d4f",
+      "--sb-sleep-ink": "#e1d9ff",
+      "--sb-blend": "#232039",
+      "--sb-accent": "#b39dff",
+      "--sb-accent-ink": "#160f2a",
+      "--sb-edge": "#312d4f",
+      "--pane": "#161427",
+      "--panel": "#221f38",
+      "--text": "#f1edfb",
+      "--muted": "#a79ec4",
+    },
+  },
+  {
+    id: "sakura",
+    label: "Sakura",
+    feel: "Light pink",
+    swatch: "#e5588c",
+    light: true,
+    vars: {
+      ...shared,
+      "--sb": "#fcf0f4",
+      "--sb-line": "#f0d8e1",
+      "--sb-bar": "#f8e4ec",
+      "--sb-bar-ink": "#5a2a3c",
+      "--sb-plate": "#ffffff",
+      "--sb-add": "#e9bccd",
+      "--sb-add-ink": "#b5839a",
+      "--sb-sleep": "#f3dbe4",
+      "--sb-sleep-ink": "#a8667f",
+      "--sb-blend": "#f6e3ea",
+      "--sb-accent": "#e5588c",
+      "--sb-accent-ink": "#ffffff",
+      "--sb-edge": "#f0d8e1",
+      "--pane": "#fff7f9",
+      "--panel": "#ffffff",
+      "--text": "#3d2430",
+      "--muted": "#8d6674",
+    },
+  },
+  {
+    id: "paper",
+    label: "Paper",
+    feel: "Light",
+    swatch: "#e08a12",
+    light: true,
+    vars: {
+      ...shared,
+      "--sb": "#f6f3ee",
+      "--sb-line": "#e2ddd4",
+      "--sb-bar": "#ece7df",
+      "--sb-bar-ink": "#3a3833",
+      "--sb-plate": "#ffffff",
+      "--sb-add": "#cfc8bc",
+      "--sb-add-ink": "#8a857c",
+      "--sb-sleep": "#e7e1d6",
+      "--sb-sleep-ink": "#6f6c66",
+      "--sb-blend": "#ece7df",
+      "--sb-accent": "#e08a12",
+      "--sb-accent-ink": "#1b1305",
+      "--sb-edge": "#e2ddd4",
+      "--pane": "#f7f4ee",
+      "--panel": "#ffffff",
+      "--text": "#2c2a26",
+      "--muted": "#746f66",
+    },
+  },
+];
+
+export function findTheme(id: string): Theme {
+  return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
+}
+
+export function themeStyle(id: string): CSSProperties {
+  return findTheme(id).vars as CSSProperties;
+}

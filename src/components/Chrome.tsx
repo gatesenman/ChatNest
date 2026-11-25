@@ -1,0 +1,319 @@
+import { useState } from "react";
+import { withWindow } from "../lib/backend.ts";
+import { BRAND } from "../lib/brand.ts";
+import { cx } from "../lib/cx.ts";
+import { aggregateUnread, formatBadge, needsRing } from "../lib/logic.ts";
+import { findTheme } from "../lib/themes.ts";
+import { useStore } from "../state.tsx";
+import type { Tile } from "../lib/types.ts";
+import { ServiceIcon } from "./ServiceIcon.tsx";
+
+export function Logo({ size = 30 }: { size?: number }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="38" rx="11" className="plate" />
+      <circle cx="16" cy="23" r="7.2" className="mk" />
+      <circle cx="26.2" cy="15.2" r="5.1" className="mk soft" />
+      <circle cx="27.4" cy="26.6" r="4.3" className="leaf" />
+    </svg>
+  );
+}
+
+export function TitleBar() {
+  const store = useStore();
+  const snap = store.snap;
+  if (!snap) return null;
+  const count = aggregateUnread(snap.tiles);
+  const label = count > 0 ? `${snap.brandName} (${count})` : snap.brandName;
+  return (
+    <header className="titlebar" onDoubleClick={() => void withWindow((window) => window.toggleMaximize())}>
+      <div className="drag" data-tauri-drag-region>
+        <Logo size={16} />
+        <span data-tauri-drag-region>{label}</span>
+        {store.paused ? <em className="chip">Paused</em> : null}
+        {!store.paused && store.quietNow ? <em className="chip quiet">Quiet hours</em> : null}
+        {store.notice ? (
+          <span className="notice" role="status">
+            {store.notice}
+          </span>
+        ) : null}
+      </div>
+      <div className="controls">
+        <button type="button" aria-label="Minimize" onClick={() => void withWindow((window) => window.minimize())}>
+          <i />
+        </button>
+        <button type="button" aria-label="Maximize" onClick={() => void withWindow((window) => window.toggleMaximize())}>
+          <b />
+        </button>
+        <button type="button" className="close" aria-label="Close" onClick={() => void withWindow((window) => window.close())}>
+          <s />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+export function Sidebar() {
+  const store = useStore();
+  const snap = store.snap;
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  if (!snap) return null;
+  const theme = findTheme(snap.theme);
+  const move = (from: string, to: string) => {
+    if (from === to) return;
+    const ids = snap.tiles.map((tile) => tile.id).filter((id) => id !== from);
+    const index = ids.indexOf(to);
+    ids.splice(index, 0, from);
+    void store.reorder(ids);
+  };
+  return (
+    <nav className="sidebar" aria-label="Apps">
+      <button
+        type="button"
+        className="brand"
+        title={`${theme.label} · ${theme.feel}. Click to switch theme.`}
+        onClick={() => void store.cycleTheme()}
+      >
+        <Logo />
+      </button>
+      <div className="tiles">
+        {snap.tiles.map((tile, index) => (
+          <TileButton
+            key={tile.id}
+            tile={tile}
+            index={index}
+            active={snap.activeId === tile.id}
+            dragOver={overId === tile.id}
+            onFocus={() => void store.focusTile(tile.id)}
+            onMenu={(x, y) => store.openMenu(tile.id, x, y)}
+            onDragStart={() => setDragId(tile.id)}
+            onDragEnd={() => {
+              setDragId(null);
+              setOverId(null);
+            }}
+            onDragOver={() => setOverId(tile.id)}
+            onDrop={() => {
+              if (dragId) move(dragId, tile.id);
+              setDragId(null);
+              setOverId(null);
+            }}
+          />
+        ))}
+        <button type="button" className="tile add" aria-label="Add an app" title="Add an app" onClick={store.openCatalog}>
+          <span className="plus">+</span>
+        </button>
+      </div>
+      <div className="dock">
+        <button
+          type="button"
+          className={cx("dock-btn", store.paused && "on")}
+          aria-pressed={store.paused}
+          aria-label={store.paused ? "Resume notifications" : "Pause everything"}
+          title={store.paused ? "Resume notifications" : "Pause everything"}
+          onClick={() => void store.pause("toggle")}
+        >
+          <PauseIcon />
+        </button>
+        <button type="button" className="dock-btn" aria-label="Settings" title="Settings" onClick={() => store.openSettings("general")}>
+          <GearIcon />
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function TileButton({
+  tile,
+  index,
+  active,
+  dragOver,
+  onFocus,
+  onMenu,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+}: {
+  tile: Tile;
+  index: number;
+  active: boolean;
+  dragOver: boolean;
+  onFocus: () => void;
+  onMenu: (x: number, y: number) => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOver: () => void;
+  onDrop: () => void;
+}) {
+  const shortcut = index < 9 ? `Ctrl+${index + 1}. ` : "";
+  const unread = tile.enabled && tile.unread > 0 ? `${tile.unread} unread. ` : "";
+  const label = `${shortcut}${tile.emoji ? `${tile.emoji} ` : ""}${tile.name}. ${unread}${tile.sleeping ? "Asleep." : ""}`;
+  return (
+    <div
+      className={cx(
+        "tile",
+        active && "active",
+        tile.sleeping && tile.enabled && "sleep",
+        !tile.enabled && "locked",
+        needsRing(tile.color) && "ring",
+        dragOver && "drop",
+      )}
+      style={{ ["--c" as string]: tile.color }}
+      role="button"
+      tabIndex={0}
+      draggable
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={onFocus}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onFocus();
+        }
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu(event.clientX, event.clientY);
+      }}
+      onDragStart={(event) => {
+        event.dataTransfer.setData("text/plain", tile.id);
+        event.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(event) => {
+        event.preventDefault();
+        onDragOver();
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDrop();
+      }}
+    >
+      <ServiceIcon slug={tile.icon} letter={tile.name} />
+      {tile.enabled && tile.unread > 0 ? <span className="badge">{formatBadge(tile.unread)}</span> : null}
+      {tile.emoji ? <span className="tag">{tile.emoji}</span> : null}
+      {tile.enabled && tile.sleeping ? (
+        <span className="moon" aria-hidden="true">
+          <svg viewBox="0 0 16 16">
+            <path fill="currentColor" d="M9.4 2.1a5.4 5.4 0 1 0 4.5 8.1A4.3 4.3 0 1 1 9.4 2.1z" />
+          </svg>
+        </span>
+      ) : null}
+      {!tile.enabled ? (
+        <span className="lock" aria-hidden="true">
+          ●
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function Pane() {
+  const store = useStore();
+  const snap = store.snap;
+  if (!snap) return null;
+  const tile = snap.tiles.find((item) => item.id === snap.activeId) ?? null;
+  if (!tile) {
+    return (
+      <section className="pane">
+        <div className="hero">
+          <Logo size={64} />
+          <h1>All your chats, one window</h1>
+          <p>Add WhatsApp, Gmail, Teams, or any site. Each tile is its own login, stored only on this computer.</p>
+          <button type="button" className="primary" onClick={store.openCatalog}>
+            Add an app
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (!tile.enabled) {
+    return (
+      <section className="pane">
+        <div className="hero">
+          <h1>{tile.name} is turned off</h1>
+          <p>Basic keeps two apps running. Swap this one in, or unlock Pro for every tile.</p>
+          <button type="button" className="primary" onClick={() => void store.focusTile(tile.id)}>
+            Swap into Basic
+          </button>
+          <button type="button" className="ghost" onClick={() => store.openSettings("plan")}>
+            Your plan
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (tile.sleeping) {
+    return (
+      <section className="pane">
+        <div className="hero">
+          <h1>{tile.name} is asleep</h1>
+          <p>It has been quiet, so {BRAND.name} unloaded it to save memory. The login stays in this tile’s private session.</p>
+          <button type="button" className="primary" onClick={() => void store.focusTile(tile.id)}>
+            Wake
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (tile.lastError) {
+    return (
+      <section className="pane">
+        <div className="hero">
+          <h1>Couldn’t open {tile.name}</h1>
+          <p>{tile.lastError}</p>
+          <button type="button" className="primary" onClick={() => void store.restartTile(tile.id)}>
+            Try again
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (!snap.desktop) {
+    return (
+      <section className="pane">
+        <div className="hero preview">
+          <div className="swatch" style={{ background: tile.color }} />
+          <h1>{tile.name}</h1>
+          <p>
+            This browser view is the shell. The desktop app loads <span className="url">{tile.url}</span> in its own system
+            webview, with cookies that are not shared with any other tile.
+          </p>
+          {tile.sample ? <p className="muted">Sample tile for the layout. Remove it whenever you like.</p> : null}
+          <button type="button" className="ghost" onClick={() => void store.openExternal(tile.url)}>
+            Open in your browser
+          </button>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="pane">
+      <div className="hero subtle">
+        <p>Opening {tile.name}…</p>
+      </div>
+    </section>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4zm8.2 2.7-1.5-.3a6.8 6.8 0 0 0-.7-1.6l.8-1.3-1.5-1.5-1.3.8a6.8 6.8 0 0 0-1.6-.7L14.1 5h-2.2l-.3 1.5a6.8 6.8 0 0 0-1.6.7L8.7 6.4 7.2 7.9l.8 1.3a6.8 6.8 0 0 0-.7 1.6L5.8 11.1v2.2l1.5.3a6.8 6.8 0 0 0 .7 1.6l-.8 1.3 1.5 1.5 1.3-.8a6.8 6.8 0 0 0 1.6.7l.3 1.5h2.2l.3-1.5a6.8 6.8 0 0 0 1.6-.7l1.3.8 1.5-1.5-.8-1.3a6.8 6.8 0 0 0 .7-1.6l1.5-.3z"
+      />
+    </svg>
+  );
+}

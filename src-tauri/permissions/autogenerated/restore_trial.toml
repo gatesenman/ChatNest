@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restore-trial"
+description = "Enables the restore_trial command without any pre-configured scope."
+commands.allow = ["restore_trial"]
+
+[[permission]]
+identifier = "deny-restore-trial"
+description = "Denies the restore_trial command without any pre-configured scope."
+commands.deny = ["restore_trial"]

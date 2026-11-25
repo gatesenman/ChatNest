@@ -1,0 +1,924 @@
+#![allow(unused_variables)]
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+use serde::Deserialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::logic::{
+    self, aggregate_unread, clamp_zoom, display_unread, effective_plan, enforce, is_paused, is_pro_key,
+    next_copy_name, normalize_url, notifications_blocked, now_ms, quiet_schedule_active, refresh_unread,
+    theme_allowed, trial_ends_at, Plan, BASIC_LIMIT,
+};
+use crate::model::{
+    brand, AddTile, AddTileResult, License, Model, Settings, Snapshot, Tile, TilePatch,
+};
+
+static SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+
+pub struct Session {
+    pub model: Model,
+    pub path: PathBuf,
+    pub root: PathBuf,
+    pub dirty: bool,
+    pub quitting: bool,
+    pub overlay: bool,
+    pub shot: Option<String>,
+    pub autostart_error: Option<String>,
+    last_payload: HashMap<String, (String, i64)>,
+    last_rich: HashMap<String, i64>,
+    last_notify: HashMap<String, i64>,
+}
+
+#[derive(Deserialize)]
+struct Report {
+    id: String,
+    token: String,
+    kind: String,
+    title: Option<String>,
+    body: Option<String>,
+    key: Option<String>,
+    count: Option<u32>,
+}
+
+pub enum ReportEffect {
+    None,
+    FocusIndex(usize),
+    ZoomBy { id: String, delta: f64 },
+    ZoomSet { id: String, zoom: f64 },
+    OpenSettings,
+}
+
+pub fn install(app: &AppHandle) -> Result<(), String> {
+    let root = std::env::var("CHATNEST_STATE")
+        .ok()
+        .map(PathBuf::from)
+        .unwrap_or(app.path().app_data_dir().map_err(|error| error.to_string())?);
+    let path = if root.extension().and_then(|ext| ext.to_str()) == Some("json") {
+        root
+    } else {
+        root.join("state.json")
+    };
+    let storage_root = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    fs::create_dir_all(&storage_root).map_err(|error| error.to_string())?;
+    let mut model = load_model(&path);
+    if model.trial_started_at == 0 {
+        model.trial_started_at = now_ms();
+    }
+    if let Ok(theme) = std::env::var("CHATNEST_THEME") {
+        if logic::theme_allowed(Plan::Pro, &theme) {
+            model.theme = theme;
+        }
+    }
+    let _ = enforce(&mut model, now_ms());
+    let shot = std::env::var("CHATNEST_SHOT").ok();
+    let _ = SESSION.set(Mutex::new(Session {
+            model,
+            path,
+            root: storage_root,
+            dirty: true,
+            quitting: false,
+            overlay: false,
+            shot,
+            autostart_error: None,
+            last_payload: HashMap::new(),
+            last_rich: HashMap::new(),
+            last_notify: HashMap::new(),
+        }));
+    publish(app);
+    Ok(())
+}
+
+fn load_model(path: &Path) -> Model {
+    let Ok(text) = fs::read_to_string(path) else {
+        return Model::fresh(now_ms());
+    };
+    match serde_json::from_str(&text) {
+        Ok(model) => model,
+        Err(error) => {
+            let _ = fs::write(path.with_extension("json.bak"), text);
+            eprintln!("chatnest state was unreadable ({error}); starting fresh");
+            Model::fresh(now_ms())
+        }
+    }
+}
+
+fn lock() -> std::sync::MutexGuard<'static, Session> {
+    SESSION
+        .get()
+        .expect("session")
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+pub fn publish(app: &AppHandle) -> Snapshot {
+    let snapshot = {
+        let mut session = lock();
+        let now = now_ms();
+        if enforce(&mut session.model, now) {
+            session.dirty = true;
+        }
+        for tile in &mut session.model.tiles {
+            let next = display_unread(tile, now);
+            if tile.unread != next {
+                tile.unread = next;
+            }
+        }
+        if session.dirty {
+            if let Err(error) = save(&session.path, &session.model) {
+                eprintln!("chatnest save: {error}");
+            } else {
+                session.dirty = false;
+            }
+        }
+        snapshot_of(&session)
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_title(&window_title(&snapshot));
+    }
+    crate::tray::refresh(app, &snapshot);
+    let _ = app.emit("state", &snapshot);
+    snapshot
+}
+
+fn save(path: &Path, model: &Model) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(model).map_err(|error| error.to_string())?;
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, text).map_err(|error| error.to_string())?;
+    fs::rename(&temporary, path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn snapshot_of(session: &Session) -> Snapshot {
+    let now = now_ms();
+    let (weekday, minutes) = logic::local_clock();
+    let plan = effective_plan(&session.model.license, session.model.trial_started_at, now);
+    let mut tiles = session.model.tiles.clone();
+    for tile in &mut tiles {
+        refresh_unread(tile, now);
+    }
+    Snapshot {
+        tiles,
+        active_id: session.model.active_id.clone(),
+        theme: session.model.theme.clone(),
+        settings: session.model.settings.clone(),
+        license: session.model.license.clone(),
+        trial_started_at: session.model.trial_started_at,
+        plan: plan.as_str().to_string(),
+        trial_ends_at: trial_ends_at(session.model.trial_started_at),
+        quiet_now: quiet_schedule_active(&session.model.settings, weekday, minutes),
+        paused: is_paused(&session.model.settings, now),
+        brand_name: brand().name.clone(),
+        version: brand().version.clone(),
+        desktop: true,
+        shot: session.shot.clone(),
+        basic_limit: BASIC_LIMIT,
+        autostart_error: session.autostart_error.clone(),
+    }
+}
+
+pub fn window_title(snapshot: &Snapshot) -> String {
+    let count = aggregate_unread(&snapshot.tiles);
+    if count > 0 {
+        format!("{} ({count})", snapshot.brand_name)
+    } else {
+        snapshot.brand_name.clone()
+    }
+}
+
+pub fn profile_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    if !id.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+        return Err("Invalid tile id.".into());
+    }
+    let root = lock().root.join("profiles").join(id);
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    Ok(root)
+}
+
+pub fn overlay_open(app: &AppHandle) -> bool {
+    lock().overlay
+}
+
+pub fn set_overlay(app: &AppHandle, open: bool) {
+    lock().overlay = open;
+}
+
+pub fn is_quitting(app: &AppHandle) -> bool {
+    lock().quitting
+}
+
+pub fn set_quitting(app: &AppHandle, quitting: bool) {
+    lock().quitting = quitting;
+}
+
+pub fn close_to_tray(app: &AppHandle) -> bool {
+    lock().model.settings.close_to_tray
+}
+
+pub fn shot(app: &AppHandle) -> Option<String> {
+    lock().shot.clone()
+}
+
+#[derive(Clone)]
+pub struct TileBrief {
+    pub id: String,
+    pub url: String,
+    pub token: String,
+    pub zoom: f64,
+    pub name: String,
+    pub emoji: Option<String>,
+    pub enabled: bool,
+    pub sleeping: bool,
+    pub keep_awake: bool,
+    pub active: bool,
+}
+
+pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
+    let session = lock();
+    let active = session.model.active_id.clone();
+    session
+        .model
+        .tiles
+        .iter()
+        .map(|tile| TileBrief {
+            id: tile.id.clone(),
+            url: tile.url.clone(),
+            token: tile.token.clone(),
+            zoom: tile.zoom,
+            name: tile.name.clone(),
+            emoji: tile.emoji.clone(),
+            enabled: tile.enabled,
+            sleeping: tile.sleeping,
+            keep_awake: tile.keep_awake,
+            active: active.as_deref() == Some(tile.id.as_str()),
+        })
+        .collect()
+}
+
+pub fn brief(app: &AppHandle, id: &str) -> Option<TileBrief> {
+    briefs(app).into_iter().find(|tile| tile.id == id)
+}
+
+pub fn id_at(app: &AppHandle, index: usize) -> Option<String> {
+    lock().model.tiles.get(index).map(|tile| tile.id.clone())
+}
+
+pub fn tile_name(app: &AppHandle, id: &str) -> String {
+    lock()
+        .model
+        .tiles
+        .iter()
+        .find(|tile| tile.id == id)
+        .map(|tile| tile.name.clone())
+        .unwrap_or_else(|| "App".into())
+}
+
+pub fn set_memory(app: &AppHandle, id: &str, memory: Option<u64>) -> bool {
+    let mut session = lock();
+    let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) else {
+        return false;
+    };
+    if tile.memory_mb == memory {
+        return false;
+    }
+    tile.memory_mb = memory;
+    true
+}
+
+pub fn mark_error(app: &AppHandle, id: &str, message: String) {
+    let mut session = lock();
+    if let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) {
+        tile.last_error = Some(message);
+        session.dirty = true;
+    }
+}
+
+pub fn clear_error(app: &AppHandle, id: &str) {
+    let mut session = lock();
+    if let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) {
+        if tile.last_error.take().is_some() {
+            session.dirty = true;
+        }
+    }
+}
+
+pub struct TickPlan {
+    pub sleep: Vec<String>,
+    pub memory: Vec<String>,
+    pub limit_mb: u64,
+    pub changed: bool,
+}
+
+pub fn prepare_tick(app: &AppHandle, window_open: bool) -> TickPlan {
+    let mut session = lock();
+    let now = now_ms();
+    let active = session.model.active_id.clone();
+    let sleep_minutes = session.model.settings.sleep_minutes;
+    let limit = session.model.settings.memory_limit_mb;
+    let mut sleep = Vec::new();
+    let mut memory = Vec::new();
+    let mut changed = false;
+    for tile in &mut session.model.tiles {
+        let before = tile.unread;
+        refresh_unread(tile, now);
+        if tile.unread != before {
+            changed = true;
+        }
+        if !tile.enabled || tile.sleeping {
+            continue;
+        }
+        let is_active = active.as_deref() == Some(tile.id.as_str());
+        if sleep_minutes > 0 && !tile.keep_awake && !is_active && now - tile.last_used > i64::from(sleep_minutes) * 60_000 {
+            tile.sleeping = true;
+            tile.memory_mb = None;
+            sleep.push(tile.id.clone());
+            changed = true;
+            continue;
+        }
+        let background = !window_open || !is_active;
+        if background && limit > 0 && now - tile.last_restart_at > 10 * 60_000 {
+            memory.push(tile.id.clone());
+        }
+    }
+    if changed {
+        session.dirty = true;
+    }
+    TickPlan {
+        sleep,
+        memory,
+        limit_mb: limit,
+        changed,
+    }
+}
+
+pub fn mark_restart(app: &AppHandle, id: &str) {
+    let mut session = lock();
+    if let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) {
+        tile.last_restart_at = now_ms();
+        tile.memory_mb = None;
+        session.dirty = true;
+    }
+}
+
+pub fn get_state(app: &AppHandle) -> Snapshot {
+    let session = lock();
+    snapshot_of(&session)
+}
+
+pub fn add_tile(app: &AppHandle, input: AddTile) -> Result<(AddTileResult, bool), String> {
+    let url = normalize_url(&input.url)?;
+    let mut session = lock();
+    let now = now_ms();
+    enforce(&mut session.model, now);
+    let plan = effective_plan(&session.model.license, session.model.trial_started_at, now);
+    let enabled_count = session.model.tiles.iter().filter(|tile| tile.enabled).count();
+    let limited = plan == Plan::Basic && enabled_count >= BASIC_LIMIT;
+    let base = {
+        let trimmed = input.name.trim();
+        if trimmed.is_empty() {
+            "Website".to_string()
+        } else {
+            trimmed.chars().take(60).collect()
+        }
+    };
+    let existing: Vec<String> = session.model.tiles.iter().map(|tile| tile.name.clone()).collect();
+    let name = next_copy_name(&base, &existing);
+    let id = new_id();
+    let tile = Tile {
+        id: id.clone(),
+        token: new_token(),
+        catalog_id: input.catalog_id,
+        name,
+        url,
+        color: input.color,
+        icon: input.icon,
+        emoji: clean_emoji(input.emoji),
+        muted: false,
+        quiet: input.quiet,
+        keep_awake: input.keep_awake,
+        zoom: 1.0,
+        unread: 0,
+        title_unread: 0,
+        dom_unread: 0,
+        dom_unread_at: 0,
+        last_used: now,
+        sleeping: limited,
+        enabled: !limited,
+        last_restart_at: 0,
+        memory_mb: None,
+        last_error: None,
+        sample: false,
+    };
+    let wake = tile.enabled;
+    if wake {
+        session.model.active_id = Some(id.clone());
+    }
+    session.model.tiles.push(tile);
+    session.dirty = true;
+    drop(session);
+    let snapshot = publish(app);
+    Ok((
+        AddTileResult {
+            limited,
+            tile_id: id,
+            snapshot,
+        },
+        wake,
+    ))
+}
+
+pub fn remove_tile(app: &AppHandle, id: &str) -> Result<Option<String>, String> {
+    let mut session = lock();
+    let before = session.model.tiles.len();
+    session.model.tiles.retain(|tile| tile.id != id);
+    if session.model.tiles.len() == before {
+        return Err("That tile is already gone.".into());
+    }
+    if session.model.active_id.as_deref() == Some(id) {
+        session.model.active_id = session
+            .model
+            .tiles
+            .iter()
+            .find(|tile| tile.enabled)
+            .map(|tile| tile.id.clone());
+    }
+    session.dirty = true;
+    let next = session.model.active_id.clone();
+    drop(session);
+    let _ = fs::remove_dir_all(profile_dir(app, id).unwrap_or_else(|_| PathBuf::new()));
+    Ok(next)
+}
+
+pub fn reorder(app: &AppHandle, ids: Vec<String>) {
+    let mut session = lock();
+    let current = std::mem::take(&mut session.model.tiles);
+    let mut used = std::collections::HashSet::new();
+    let mut next = Vec::new();
+    for id in &ids {
+        if let Some(tile) = current.iter().find(|tile| &tile.id == id) {
+            if used.insert(tile.id.clone()) {
+                next.push(tile.clone());
+            }
+        }
+    }
+    for tile in current {
+        if !used.contains(&tile.id) {
+            next.push(tile);
+        }
+    }
+    session.model.tiles = next;
+    session.dirty = true;
+}
+
+pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
+    let mut session = lock();
+    let now = now_ms();
+    let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) else {
+        return Err("That tile is already gone.".into());
+    };
+    if !tile.enabled {
+        return Err("limit".into());
+    }
+    tile.sleeping = false;
+    tile.last_used = now;
+    tile.last_error = None;
+    session.model.active_id = Some(id.to_string());
+    session.overlay = false;
+    session.dirty = true;
+    Ok(())
+}
+
+pub fn update_tile(app: &AppHandle, id: &str, patch: TilePatch) -> Result<UpdateEffect, String> {
+    let mut session = lock();
+    let now = now_ms();
+    let plan = effective_plan(&session.model.license, session.model.trial_started_at, now);
+    let enabled_count = session.model.tiles.iter().filter(|tile| tile.enabled).count();
+    let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) else {
+        return Err("That tile is already gone.".into());
+    };
+    let mut effect = UpdateEffect::default();
+    if let Some(name) = patch.name {
+        let trimmed: String = name.trim().chars().take(60).collect();
+        if !trimmed.is_empty() {
+            tile.name = trimmed;
+        }
+    }
+    if let Some(url) = patch.url {
+        let normalized = normalize_url(&url)?;
+        if normalized != tile.url {
+            tile.url = normalized;
+            effect.recreate = true;
+        }
+    }
+    if let Some(emoji) = patch.emoji {
+        tile.emoji = clean_emoji(Some(emoji));
+    }
+    if let Some(muted) = patch.muted {
+        tile.muted = muted;
+    }
+    if let Some(quiet) = patch.quiet {
+        tile.quiet = quiet;
+    }
+    if let Some(keep) = patch.keep_awake {
+        tile.keep_awake = keep;
+    }
+    if let Some(zoom) = patch.zoom {
+        tile.zoom = clamp_zoom(zoom);
+        effect.zoom = Some(tile.zoom);
+    }
+    if let Some(sleeping) = patch.sleeping {
+        tile.sleeping = sleeping;
+        if sleeping {
+            effect.close = true;
+        } else {
+            effect.recreate = true;
+            tile.last_used = now;
+        }
+    }
+    if let Some(enabled) = patch.enabled {
+        if enabled && !tile.enabled && plan == Plan::Basic && enabled_count >= BASIC_LIMIT {
+            return Err("limit".into());
+        }
+        tile.enabled = enabled;
+        if !enabled {
+            tile.sleeping = true;
+            effect.close = true;
+        }
+    }
+    session.dirty = true;
+    Ok(effect)
+}
+
+#[derive(Default)]
+pub struct UpdateEffect {
+    pub recreate: bool,
+    pub close: bool,
+    pub zoom: Option<f64>,
+}
+
+pub fn swap_slots(app: &AppHandle, enable_id: &str, disable_id: &str) -> Result<(), String> {
+    let mut session = lock();
+    let now = now_ms();
+    if !session.model.tiles.iter().any(|tile| tile.id == enable_id)
+        || !session.model.tiles.iter().any(|tile| tile.id == disable_id)
+    {
+        return Err("Pick two tiles that are still in the sidebar.".into());
+    }
+    for tile in &mut session.model.tiles {
+        if tile.id == disable_id {
+            tile.enabled = false;
+            tile.sleeping = true;
+        } else if tile.id == enable_id {
+            tile.enabled = true;
+            tile.sleeping = false;
+            tile.last_used = now;
+            tile.last_error = None;
+        }
+    }
+    session.model.active_id = Some(enable_id.to_string());
+    session.overlay = false;
+    session.dirty = true;
+    Ok(())
+}
+
+pub fn set_theme(app: &AppHandle, theme: String) -> Result<(), String> {
+    let mut session = lock();
+    let now = now_ms();
+    let plan = effective_plan(&session.model.license, session.model.trial_started_at, now);
+    if !theme_allowed(plan, &theme) {
+        return Err("theme".into());
+    }
+    session.model.theme = theme;
+    session.dirty = true;
+    Ok(())
+}
+
+pub fn update_settings(app: &AppHandle, settings: Settings) -> Result<(), String> {
+    if logic::parse_hhmm(&settings.quiet_start).is_none() || logic::parse_hhmm(&settings.quiet_end).is_none() {
+        return Err("Quiet hours need times like 19:00 and 08:00.".into());
+    }
+    let mut session = lock();
+    let mut settings = settings;
+    settings.sleep_minutes = settings.sleep_minutes.min(24 * 60);
+    settings.memory_limit_mb = settings.memory_limit_mb.clamp(256, 8192);
+    session.model.settings = settings;
+    session.dirty = true;
+    Ok(())
+}
+
+pub fn settings_launch(app: &AppHandle) -> bool {
+    lock().model.settings.launch_at_startup
+}
+
+pub fn set_autostart_error(app: &AppHandle, error: Option<String>) {
+    let mut session = lock();
+    if error.is_some() {
+        session.model.settings.launch_at_startup = false;
+        session.dirty = true;
+    }
+    session.autostart_error = error;
+}
+
+pub fn set_pause(app: &AppHandle, mode: &str) -> Result<(), String> {
+    let mut session = lock();
+    let now = now_ms();
+    match mode {
+        "off" => {
+            session.model.settings.pause_indefinite = false;
+            session.model.settings.pause_until = None;
+        }
+        "hour" => {
+            session.model.settings.pause_indefinite = false;
+            session.model.settings.pause_until = Some(now + 60 * 60 * 1000);
+        }
+        "toggle" => {
+            if is_paused(&session.model.settings, now) {
+                session.model.settings.pause_indefinite = false;
+                session.model.settings.pause_until = None;
+            } else {
+                session.model.settings.pause_indefinite = true;
+                session.model.settings.pause_until = None;
+            }
+        }
+        _ => return Err("Unknown pause mode.".into()),
+    }
+    session.dirty = true;
+    Ok(())
+}
+
+pub fn activate(app: &AppHandle, key: String) -> Result<(), String> {
+    if !is_pro_key(&key, &brand().license_prefix) {
+        return Err(format!(
+            "That key is not recognized. Offline keys start with {}.",
+            brand().license_prefix
+        ));
+    }
+    let mut session = lock();
+    session.model.license = License {
+        pro: true,
+        key: Some(key.trim().to_string()),
+    };
+    session.dirty = true;
+    drop(session);
+    let _ = enforce(&mut lock().model, now_ms());
+    Ok(())
+}
+
+pub fn deactivate(app: &AppHandle) {
+    let mut session = lock();
+    session.model.license = License::default();
+    session.dirty = true;
+}
+
+pub fn end_trial(app: &AppHandle) {
+    let mut session = lock();
+    session.model.trial_started_at = now_ms() - 31 * 24 * 60 * 60 * 1000;
+    session.dirty = true;
+}
+
+pub fn restore_trial(app: &AppHandle) {
+    let mut session = lock();
+    session.model.trial_started_at = now_ms();
+    session.dirty = true;
+}
+
+pub fn handle_title(app: &AppHandle, id: &str, title: &str) -> ReportEffect {
+    if let Some(payload) = decode_bus(title) {
+        return handle_report(app, &payload);
+    }
+    let Some(count) = logic::parse_unread_title(title) else {
+        if title.trim().is_empty() {
+            return ReportEffect::None;
+        }
+        return set_title_unread(app, id, 0);
+    };
+    set_title_unread(app, id, count)
+}
+
+fn set_title_unread(app: &AppHandle, id: &str, count: u32) -> ReportEffect {
+    let mut session = lock();
+    let now = now_ms();
+    let (weekday, minutes) = logic::local_clock();
+    let settings = session.model.settings.clone();
+    let Some(index) = session.model.tiles.iter().position(|tile| tile.id == id) else {
+        return ReportEffect::None;
+    };
+    if session.model.tiles[index].title_unread == count {
+        return ReportEffect::None;
+    }
+    let previous = display_unread(&session.model.tiles[index], now);
+    session.model.tiles[index].title_unread = count;
+    refresh_unread(&mut session.model.tiles[index], now);
+    let current = session.model.tiles[index].unread;
+    let blocked = notifications_blocked(&settings, &session.model.tiles[index], now, weekday, minutes);
+    let name = session.model.tiles[index].name.clone();
+    let emoji = session.model.tiles[index].emoji.clone();
+    session.dirty = true;
+    let should_notify = current > previous && !blocked && recently_rich(&session, id, now);
+    drop(session);
+    if should_notify {
+        let label = match emoji {
+            Some(emoji) => format!("{emoji} {name}"),
+            None => name,
+        };
+        notify(app, id, &label, &format!("{current} unread"));
+    }
+    ReportEffect::None
+}
+
+fn recently_rich(session: &Session, id: &str, now: i64) -> bool {
+    session
+        .last_rich
+        .get(id)
+        .map(|stamp| now - stamp > 4_000)
+        .unwrap_or(true)
+}
+
+pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
+    let Ok(report) = serde_json::from_str::<Report>(raw) else {
+        return ReportEffect::None;
+    };
+    let mut session = lock();
+    let now = now_ms();
+    let duplicate = session
+        .last_payload
+        .get(&report.id)
+        .map(|(payload, stamp)| payload == raw && now - stamp < 800)
+        .unwrap_or(false);
+    if duplicate {
+        return ReportEffect::None;
+    }
+    let known = session
+        .model
+        .tiles
+        .iter()
+        .any(|tile| tile.id == report.id && tile.token == report.token);
+    if !known {
+        return ReportEffect::None;
+    }
+    session.last_payload.insert(report.id.clone(), (raw.to_string(), now));
+    match report.kind.as_str() {
+        "notification" => {
+            let (weekday, minutes) = logic::local_clock();
+            let settings = session.model.settings.clone();
+            let Some(index) = session.model.tiles.iter().position(|tile| tile.id == report.id) else {
+                return ReportEffect::None;
+            };
+            let blocked = notifications_blocked(&settings, &session.model.tiles[index], now, weekday, minutes);
+            let name = session.model.tiles[index].name.clone();
+            let emoji = session.model.tiles[index].emoji.clone();
+            let id = report.id.clone();
+            if blocked {
+                return ReportEffect::None;
+            }
+            if session.last_notify.get(&id).is_some_and(|stamp| now - stamp < 1_200) {
+                return ReportEffect::None;
+            }
+            session.last_notify.insert(id.clone(), now);
+            session.last_rich.insert(id.clone(), now);
+            drop(session);
+            let heading = report.title.unwrap_or_default();
+            let body = report.body.unwrap_or_default();
+            let title = match emoji {
+                Some(emoji) => format!("{emoji} {name}"),
+                None => name,
+            };
+            let message = if body.is_empty() { heading } else { body };
+            notify(app, &id, &title, &message);
+            ReportEffect::None
+        }
+        "dom" => {
+            let Some(count) = report.count else {
+                return ReportEffect::None;
+            };
+            let (weekday, minutes) = logic::local_clock();
+            let settings = session.model.settings.clone();
+            let Some(index) = session.model.tiles.iter().position(|tile| tile.id == report.id) else {
+                return ReportEffect::None;
+            };
+            let previous = display_unread(&session.model.tiles[index], now);
+            session.model.tiles[index].dom_unread = count.min(9999);
+            session.model.tiles[index].dom_unread_at = now;
+            refresh_unread(&mut session.model.tiles[index], now);
+            let current = session.model.tiles[index].unread;
+            let blocked = notifications_blocked(&settings, &session.model.tiles[index], now, weekday, minutes);
+            let name = session.model.tiles[index].name.clone();
+            let id = session.model.tiles[index].id.clone();
+            if current != previous {
+                session.dirty = true;
+            }
+            let notify_now = current > previous && !blocked && recently_rich(&session, &id, now);
+            drop(session);
+            if notify_now {
+                notify(app, &id, &name, &format!("{current} unread"));
+            }
+            ReportEffect::None
+        }
+        "hotkey" => {
+            let key = report.key.unwrap_or_default();
+            let id = report.id.clone();
+            drop(session);
+            match key.as_str() {
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
+                    let index = key.parse::<usize>().unwrap_or(1) - 1;
+                    ReportEffect::FocusIndex(index)
+                }
+                "+" | "=" => ReportEffect::ZoomBy { id, delta: 0.1 },
+                "-" | "_" => ReportEffect::ZoomBy { id, delta: -0.1 },
+                "0" => ReportEffect::ZoomSet { id, zoom: 1.0 },
+                "," => ReportEffect::OpenSettings,
+                _ => ReportEffect::None,
+            }
+        }
+        _ => ReportEffect::None,
+    }
+}
+
+pub fn bump_zoom(app: &AppHandle, id: &str, delta: f64) -> Option<f64> {
+    let mut session = lock();
+    let tile = session.model.tiles.iter_mut().find(|tile| tile.id == id)?;
+    tile.zoom = clamp_zoom(tile.zoom + delta);
+    let zoom = tile.zoom;
+    session.dirty = true;
+    Some(zoom)
+}
+
+pub fn assign_zoom(app: &AppHandle, id: &str, zoom: f64) -> Option<f64> {
+    let mut session = lock();
+    let tile = session.model.tiles.iter_mut().find(|tile| tile.id == id)?;
+    tile.zoom = clamp_zoom(zoom);
+    let zoom = tile.zoom;
+    session.dirty = true;
+    Some(zoom)
+}
+
+fn notify(app: &AppHandle, id: &str, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let mut builder = app.notification().builder().title(title);
+    if !body.is_empty() {
+        builder = builder.body(body);
+    }
+    if let Err(error) = builder.show() {
+        eprintln!("chatnest notification: {error}");
+    }
+    let sound = lock().model.settings.notify_sound;
+    if sound {
+        let _ = app.emit("chime", serde_json::json!({ "id": id }));
+    }
+}
+
+fn clean_emoji(emoji: Option<String>) -> Option<String> {
+    emoji.and_then(|value| {
+        let trimmed: String = value.trim().chars().take(8).collect();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    })
+}
+
+fn new_id() -> String {
+    format!("t{:x}{:x}", now_ms(), std::process::id())
+}
+
+fn new_token() -> String {
+    format!("{:x}{:x}", now_ms().rotate_left(7), std::process::id().wrapping_mul(17))
+}
+
+fn decode_bus(title: &str) -> Option<String> {
+    let rest = title.trim().strip_prefix('\u{2060}')?.strip_prefix("CN|")?;
+    let bytes = decode_hex(rest)?;
+    String::from_utf8(bytes).ok()
+}
+
+fn decode_hex(value: &str) -> Option<Vec<u8>> {
+    if value.len() % 2 != 0 || value.len() > 8_000 {
+        return None;
+    }
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(value.len() / 2);
+    let mut index = 0;
+    while index < bytes.len() {
+        let high = hex_val(bytes[index])?;
+        let low = hex_val(bytes[index + 1])?;
+        out.push((high << 4) | low);
+        index += 2;
+    }
+    Some(out)
+}
+
+fn hex_val(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}

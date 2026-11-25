@@ -1,0 +1,8 @@
+{
+  "identifier": "remote-tiles",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://*", "http://*", "https://*/*", "http://*/*"]
+  },
+  "permissions": ["allow-report-tile"]
+}

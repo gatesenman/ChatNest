@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-tile"
+description = "Enables the update_tile command without any pre-configured scope."
+commands.allow = ["update_tile"]
+
+[[permission]]
+identifier = "deny-update-tile"
+description = "Denies the update_tile command without any pre-configured scope."
+commands.deny = ["update_tile"]

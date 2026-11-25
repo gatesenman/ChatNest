@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restart-tile"
+description = "Enables the restart_tile command without any pre-configured scope."
+commands.allow = ["restart_tile"]
+
+[[permission]]
+identifier = "deny-restart-tile"
+description = "Denies the restart_tile command without any pre-configured scope."
+commands.deny = ["restart_tile"]

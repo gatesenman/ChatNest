@@ -1,0 +1,255 @@
+import { BRAND } from "./brand.ts";
+import {
+  activateLicense,
+  addTile,
+  deactivateLicense,
+  endTrial,
+  focusTile,
+  normalize,
+  removeTile,
+  restoreTrial,
+  sampleModel,
+  setPause,
+  setTheme,
+  swapSlots,
+  toSnapshot,
+  updateTile,
+} from "./reduce.ts";
+import type { AddTileInput, AddTileResult, Model, Settings, Snapshot, TilePatch } from "./types.ts";
+import { reorderByIds } from "./logic.ts";
+
+export type Backend = {
+  getState(): Promise<Snapshot>;
+  syncTiles(): Promise<Snapshot>;
+  addTile(input: AddTileInput): Promise<AddTileResult>;
+  removeTile(id: string): Promise<Snapshot>;
+  reorderTiles(ids: string[]): Promise<Snapshot>;
+  focusTile(id: string): Promise<Snapshot>;
+  updateTile(id: string, patch: TilePatch): Promise<Snapshot>;
+  swapSlots(enableId: string, disableId: string): Promise<Snapshot>;
+  setTheme(theme: string): Promise<Snapshot>;
+  updateSettings(settings: Settings): Promise<Snapshot>;
+  setPause(mode: "toggle" | "hour" | "off"): Promise<Snapshot>;
+  activateLicense(key: string): Promise<Snapshot>;
+  deactivateLicense(): Promise<Snapshot>;
+  endTrial(): Promise<Snapshot>;
+  restoreTrial(): Promise<Snapshot>;
+  setOverlay(open: boolean): Promise<void>;
+  reloadTile(id: string): Promise<void>;
+  restartTile(id: string): Promise<Snapshot>;
+  openExternal(url: string): Promise<void>;
+  on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
+};
+
+export function isDesktop(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+const STORAGE_KEY = "chatnest.model.v1";
+
+class BrowserBackend implements Backend {
+  private model: Model;
+  private shot: string | null;
+
+  constructor() {
+    const params = new URLSearchParams(window.location.search);
+    this.shot = params.get("shot");
+    const now = Date.now();
+    let model: Model;
+    if (params.get("fresh") === "1") {
+      model = sampleModel(now);
+    } else {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      model = saved ? (JSON.parse(saved) as Model) : sampleModel(now);
+    }
+    if (this.shot === "basic") model = endTrial(model, now);
+    const theme = params.get("theme");
+    if (theme) {
+      try {
+        model = setTheme(model, theme, now);
+      } catch {
+        model = { ...model, theme: "classic" };
+      }
+    }
+    this.model = normalize(model, now);
+    this.persist();
+  }
+
+  private persist() {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.model));
+  }
+
+  private snap(): Snapshot {
+    return toSnapshot(normalize(this.model, Date.now()), Date.now(), {
+      shot: this.shot,
+      desktop: false,
+      brandName: BRAND.name,
+      version: BRAND.version,
+    });
+  }
+
+  private commit(model: Model): Snapshot {
+    this.model = normalize(model, Date.now());
+    this.persist();
+    return this.snap();
+  }
+
+  async getState() {
+    return this.snap();
+  }
+  async syncTiles() {
+    return this.snap();
+  }
+  async addTile(input: AddTileInput) {
+    const result = addTile(this.model, input, Date.now());
+    this.model = result.snapshot;
+    this.persist();
+    return { ...result, snapshot: this.snap() };
+  }
+  async removeTile(id: string) {
+    return this.commit(removeTile(this.model, id, Date.now()));
+  }
+  async reorderTiles(ids: string[]) {
+    return this.commit({ ...this.model, tiles: reorderByIds(this.model.tiles, ids) });
+  }
+  async focusTile(id: string) {
+    const tile = this.model.tiles.find((item) => item.id === id);
+    if (tile && !tile.enabled) throw new Error("limit");
+    return this.commit(focusTile(this.model, id, Date.now()));
+  }
+  async updateTile(id: string, patch: TilePatch) {
+    return this.commit(updateTile(this.model, id, patch, Date.now()));
+  }
+  async swapSlots(enableId: string, disableId: string) {
+    return this.commit(swapSlots(this.model, enableId, disableId, Date.now()));
+  }
+  async setTheme(theme: string) {
+    return this.commit(setTheme(this.model, theme, Date.now()));
+  }
+  async updateSettings(settings: Settings) {
+    return this.commit({ ...this.model, settings });
+  }
+  async setPause(mode: "toggle" | "hour" | "off") {
+    return this.commit(setPause(this.model, mode, Date.now()));
+  }
+  async activateLicense(key: string) {
+    return this.commit(activateLicense(this.model, key, Date.now()));
+  }
+  async deactivateLicense() {
+    return this.commit(deactivateLicense(this.model, Date.now()));
+  }
+  async endTrial() {
+    return this.commit(endTrial(this.model, Date.now()));
+  }
+  async restoreTrial() {
+    return this.commit(restoreTrial(this.model, Date.now()));
+  }
+  async setOverlay() {}
+  async reloadTile() {}
+  async restartTile(id: string) {
+    return this.updateTile(id, { sleeping: false });
+  }
+  async openExternal(url: string) {
+    window.open(url, "_blank", "noopener");
+  }
+  async on() {
+    return () => {};
+  }
+}
+
+class DesktopBackend implements Backend {
+  async getState() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("get_state");
+  }
+  async syncTiles() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("sync_tiles");
+  }
+  async addTile(input: AddTileInput) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<AddTileResult>("add_tile", { input });
+  }
+  async removeTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("remove_tile", { id });
+  }
+  async reorderTiles(ids: string[]) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("reorder_tiles", { ids });
+  }
+  async focusTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("focus_tile", { id });
+  }
+  async updateTile(id: string, patch: TilePatch) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("update_tile", { id, patch });
+  }
+  async swapSlots(enableId: string, disableId: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("swap_slots", { enableId, disableId });
+  }
+  async setTheme(theme: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("set_theme", { theme });
+  }
+  async updateSettings(settings: Settings) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("update_settings", { settings });
+  }
+  async setPause(mode: "toggle" | "hour" | "off") {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("set_pause", { mode });
+  }
+  async activateLicense(key: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("activate_license", { key });
+  }
+  async deactivateLicense() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("deactivate_license");
+  }
+  async endTrial() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("end_trial");
+  }
+  async restoreTrial() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("restore_trial");
+  }
+  async setOverlay(open: boolean) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("set_overlay", { open });
+  }
+  async reloadTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("reload_tile", { id });
+  }
+  async restartTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("restart_tile", { id });
+  }
+  async openExternal(url: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_external", { url });
+  }
+  async on(event: string, callback: (payload: unknown) => void) {
+    const { listen } = await import("@tauri-apps/api/event");
+    const unlisten = await listen(event, (message) => callback(message.payload));
+    return unlisten;
+  }
+}
+
+export const backend: Backend = isDesktop() ? new DesktopBackend() : new BrowserBackend();
+
+export async function withWindow(run: (current: {
+  minimize: () => Promise<void>;
+  toggleMaximize: () => Promise<void>;
+  close: () => Promise<void>;
+  startDragging: () => Promise<void>;
+}) => Promise<void>): Promise<void> {
+  if (!isDesktop()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await run(getCurrentWindow());
+}

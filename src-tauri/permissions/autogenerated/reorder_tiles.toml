@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reorder-tiles"
+description = "Enables the reorder_tiles command without any pre-configured scope."
+commands.allow = ["reorder_tiles"]
+
+[[permission]]
+identifier = "deny-reorder-tiles"
+description = "Denies the reorder_tiles command without any pre-configured scope."
+commands.deny = ["reorder_tiles"]
