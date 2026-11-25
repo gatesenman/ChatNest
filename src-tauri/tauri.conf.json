@@ -44,7 +44,7 @@
     "publisher": "ChatNest",
     "shortDescription": "All your chats in one light window.",
     "longDescription": "ChatNest puts the websites you already use into one window. Each tile keeps its own login on this computer.",
-    "category": "Network",
+    "category": "Productivity",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
