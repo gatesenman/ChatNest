@@ -25,3 +25,53 @@ The native `title` tooltip on a tile popped a second window over the page. Tiles
 ![Home session](docs/iterations/02-home.png)
 
 ![Work session](docs/iterations/02-work.png)
+
+## Round 3 — unread counts follow the page
+
+The lab page starts as `(2) home` and a red badge. Clicking “Add an unread” changed the page badge, the tile badge, and the window title together to 3. That path is the document-title callback, the same one WhatsApp uses when the title becomes `(3) WhatsApp`.
+
+![Unread 3](docs/iterations/03-unread.png)
+
+## Round 4 — quiet, mute, and pause stay quiet
+
+With quiet hours set to the whole day, with the tile muted, and with pause-everything, an automatic `new Notification(...)` produced no `chatnest notify` line. The same page without those gates logged both the synthetic “2 unread” notice and “Automatic notification”. The title bar shows a Quiet hours chip while the count stays visible.
+
+![Quiet hours](docs/iterations/04-quiet.png)
+
+Service-worker `showNotification` is not hooked. The page script only wraps `window.Notification`. A worker notification is a remaining limit on every platform.
+
+## Round 5 — reorder and the tile menu
+
+A pointer drag (not only the HTML5 drag event, which the test display never synthesized) moved Work above Home. Relaunching the same state file kept that order, so the drag was saved.
+
+Right-click opens the tile menu: name, emoji, mute, sleep, quiet hours, zoom, reload, fresh start, and remove. The menu used to run off the bottom of the window, so Save and Remove were clipped. It now scrolls inside the space under the cursor.
+
+![Tile menu](docs/iterations/05-menu.png)
+
+![Order kept after restart](docs/iterations/09-persist.png)
+
+## Round 6 — the six themes
+
+Classic, Ocean, Forest, Lavender, Sakura, and Paper all paint the sidebar and title bar. Sakura and Paper stay light; the page underneath is unchanged. The active mark is a slightly thicker accent, and a locked tile draws a small lock instead of a dot.
+
+![Sakura](docs/iterations/06-sakura.png)
+
+![Paper](docs/iterations/06-paper.png)
+
+## Round 7 — smart sleep
+
+Home was marked keep-awake. Work was not, and its last use was already in the past. After the maintenance tick, Work’s saved state was `sleeping: true` and the sidebar showed the crescent. Home stayed open. The tick interval is 20 seconds, or `CHATNEST_TICK_SECS` when set.
+
+![Work asleep](docs/iterations/07-sleep.png)
+
+## Round 8 — settings
+
+The gear opens General: launch at startup, close to tray, sleep minutes, and the 1024 MB restart line. Notifications, appearance, your plan, and about are the other tabs. Closing the window is handled as hide-to-tray; tile windows are hidden first so a Linux satellite cannot stay on screen after the shell is gone.
+
+![Settings](docs/iterations/08-settings.png)
+
+## Round 9 — Basic after the trial
+
+With the trial date 40 days in the past and three tiles, the third tile is locked (the lock mark) and its unread count is left out of the window title. The first two keep running. Restoring the trial, or a `CHATNEST-PRO` key, turns them back on. State is the JSON file next to the profile folders; a second launch shows the same tiles, order, emoji, and unread count.
+
+![Basic lock](docs/iterations/09-basic.png)

@@ -35,7 +35,7 @@ Service glyphs that [Simple Icons](https://github.com/simple-icons/simple-icons)
 ## Limits
 
 - **Windows memory accounting** looks for the profile path on the webview process command line, which WebView2 includes as `--user-data-dir`. **Linux WebKit** often does not put that path on a child process, so the 1 GB restart may not fire there. Idle sleep still unloads the tile. macOS is the same idea: restart only runs when a process can be tied to that profile.
-- On Linux the tile page is a separate X11 window. WebView2 on Windows and WebKit on macOS place that page in the pane beside the sidebar. A Linux session with a odd virtual DPI can leave the page lower in the window than the sidebar; resizing the window asks the webview to lay out again.
+- On Linux, Tauri packs extra webviews into the main window’s vertical box, so ChatNest opens each tile as its own borderless window parked over the pane. Windows and macOS use a real child webview instead. Inactive Linux tiles are unmapped.
 - **macOS before Sonoma (14)** cannot create a per-tile `WKWebsiteDataStore`. One account of each service can still be used; two WhatsApps need macOS 14 or newer. This build is unsigned. The first launch is blocked until you choose Open Anyway in Privacy & Security.
 - Some sites refuse to sign in inside an embedded webview, or they deliver pushes from a service worker that this page script cannot see. The right-click menu can open the same URL in your normal browser; that login is a different session.
 - Seller Centre URLs differ by country. The catalog uses a default and tells you to edit the address.
@@ -129,7 +129,7 @@ ChatNest 采用同一路线：
 ## 限制
 
 - **Windows** 通过进程命令行里的 `--user-data-dir` 把内存算到对应磁贴。**Linux 的 WebKit** 往往不会把这个路径放进子进程，因此 1 GB 重启在 Linux 上可能不会触发。空闲休眠仍然会卸载磁贴。macOS 同样只在能把进程对应到该配置文件时才重启。
-- Linux 上每个磁贴页面是单独的 X11 窗口。Windows 的 WebView2 和 macOS 的 WebKit 会把它放在侧栏旁边的窗格里。虚拟显示器的 DPI 不正常时，页面可能偏下；改变窗口大小会让 webview 再排一次。
+- 在 Linux 上，Tauri 会把额外的 webview 塞进主窗口的纵向盒子里，所以 ChatNest 把每个磁贴做成一个无边框窗口，盖在窗格上。Windows 和 macOS 则使用真正的子 webview。不在前台的 Linux 磁贴会被取消映射。
 - **macOS 14（Sonoma）之前** 不能为每个磁贴建立独立的 `WKWebsiteDataStore`。每种服务一个账号仍然可用；两个 WhatsApp 需要 macOS 14 或更新。本构建未签名。第一次打开时，请到“隐私与安全性”里选择仍要打开。
 - 有的网站拒绝在嵌入式 webview 里登录，或用 Service Worker 推送，页面脚本看不到。右键菜单可以用系统浏览器打开同一地址，那是另一套登录。
 - 卖家后台的网址因国家而异。目录给了一个默认地址，并提示你可以改。

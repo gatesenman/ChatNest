@@ -859,6 +859,9 @@ pub fn assign_zoom(app: &AppHandle, id: &str, zoom: f64) -> Option<f64> {
 }
 
 fn notify(app: &AppHandle, id: &str, title: &str, body: &str) {
+    if std::env::var("CHATNEST_DEBUG").is_ok() {
+        eprintln!("chatnest notify {id}: {title} | {body}");
+    }
     use tauri_plugin_notification::NotificationExt;
     let mut builder = app.notification().builder().title(title);
     if !body.is_empty() {
