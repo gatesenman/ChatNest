@@ -7,6 +7,7 @@ import { findTheme } from "../lib/themes.ts";
 import { useStore } from "../state.tsx";
 import type { Tile } from "../lib/types.ts";
 import { iconSource } from "../lib/brands.ts";
+import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 
 export function Logo({ size = 30 }: { size?: number }) {
@@ -22,6 +23,7 @@ export function Logo({ size = 30 }: { size?: number }) {
 
 export function TitleBar() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   if (!snap) return null;
   const count = aggregateUnread(snap.tiles);
@@ -31,8 +33,8 @@ export function TitleBar() {
       <div className="drag" data-tauri-drag-region>
         <Logo size={16} />
         <span data-tauri-drag-region>{label}</span>
-        {store.paused ? <em className="chip">Paused</em> : null}
-        {!store.paused && store.quietNow ? <em className="chip quiet">Quiet hours</em> : null}
+        {store.paused ? <em className="chip">{t("paused")}</em> : null}
+        {!store.paused && store.quietNow ? <em className="chip quiet">{t("quietChip")}</em> : null}
         {store.notice ? (
           <span className="notice" role="status">
             {store.notice}
@@ -40,13 +42,13 @@ export function TitleBar() {
         ) : null}
       </div>
       <div className="controls">
-        <button type="button" aria-label="Minimize" onClick={() => void withWindow((window) => window.minimize())}>
+        <button type="button" aria-label={t("minimize")} onClick={() => void withWindow((window) => window.minimize())}>
           <i />
         </button>
-        <button type="button" aria-label="Maximize" onClick={() => void withWindow((window) => window.toggleMaximize())}>
+        <button type="button" aria-label={t("maximize")} onClick={() => void withWindow((window) => window.toggleMaximize())}>
           <b />
         </button>
-        <button type="button" className="close" aria-label="Close" onClick={() => void withWindow((window) => window.close())}>
+        <button type="button" className="close" aria-label={t("close")} onClick={() => void withWindow((window) => window.close())}>
           <s />
         </button>
       </div>
@@ -56,6 +58,7 @@ export function TitleBar() {
 
 export function Sidebar() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -73,7 +76,7 @@ export function Sidebar() {
       <button
         type="button"
         className="brand"
-        aria-label={`${theme.label}. ${theme.feel}. Click to switch theme.`}
+        aria-label={t("cycleTheme", { label: t(`theme.${theme.id}`), feel: t(`feel.${theme.id}`) })}
         onClick={() => void store.cycleTheme()}
       >
         <Logo />
@@ -102,7 +105,7 @@ export function Sidebar() {
             onReorder={(from, to) => move(from, to)}
           />
         ))}
-        <button type="button" className="tile add" aria-label="Add an app" onClick={store.openCatalog}>
+        <button type="button" className="tile add" aria-label={t("addApp")} onClick={store.openCatalog}>
           <span className="plus">+</span>
         </button>
       </div>
@@ -111,12 +114,12 @@ export function Sidebar() {
           type="button"
           className={cx("dock-btn", store.paused && "on")}
           aria-pressed={store.paused}
-          aria-label={store.paused ? "Resume notifications" : "Pause everything"}
+          aria-label={store.paused ? t("resumeAll") : t("pauseAll")}
           onClick={() => void store.pause("toggle")}
         >
           <PauseIcon />
         </button>
-        <button type="button" className="dock-btn" aria-label="Settings" onClick={() => store.openSettings("general")}>
+        <button type="button" className="dock-btn" aria-label={t("settings")} onClick={() => store.openSettings("general")}>
           <GearIcon />
         </button>
       </div>
@@ -238,6 +241,7 @@ function TileButton({
 
 export function Pane() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   if (!snap) return null;
   const tile = snap.tiles.find((item) => item.id === snap.activeId) ?? null;
@@ -246,10 +250,10 @@ export function Pane() {
       <section className="pane">
         <div className="hero">
           <Logo size={64} />
-          <h1>All your chats, one window</h1>
-          <p>Add WhatsApp, Gmail, Teams, or any site. Each tile is its own login, stored only on this computer.</p>
+          <h1>{t("emptyTitle")}</h1>
+          <p>{t("emptyBody")}</p>
           <button type="button" className="primary" onClick={store.openCatalog}>
-            Add an app
+            {t("addApp")}
           </button>
         </div>
       </section>
@@ -259,13 +263,13 @@ export function Pane() {
     return (
       <section className="pane">
         <div className="hero">
-          <h1>{tile.name} is turned off</h1>
-          <p>Basic keeps two apps running. Swap this one in, or unlock Pro for every tile.</p>
+          <h1>{t("offTitle", { name: tile.name })}</h1>
+          <p>{t("offBody")}</p>
           <button type="button" className="primary" onClick={() => void store.focusTile(tile.id)}>
-            Swap into Basic
+            {t("swapIn")}
           </button>
           <button type="button" className="ghost" onClick={() => store.openSettings("plan")}>
-            Your plan
+            {t("yourPlan")}
           </button>
         </div>
       </section>
@@ -275,10 +279,10 @@ export function Pane() {
     return (
       <section className="pane">
         <div className="hero">
-          <h1>{tile.name} is asleep</h1>
-          <p>It has been quiet, so {BRAND.name} unloaded it to save memory. The login stays in this tile’s private session.</p>
+          <h1>{t("asleepTitle", { name: tile.name })}</h1>
+          <p>{t("asleepBody", { brand: BRAND.name })}</p>
           <button type="button" className="primary" onClick={() => void store.focusTile(tile.id)}>
-            Wake
+            {t("wake")}
           </button>
         </div>
       </section>
@@ -288,14 +292,18 @@ export function Pane() {
     return (
       <section className="pane">
         <div className="hero">
-          <h1>{tile.name} did not load</h1>
-          <p>{tile.lastError}</p>
+          <h1>{t("loadTitle", { name: tile.name })}</h1>
+          <p>
+            {tile.lastError?.startsWith("ERR_")
+              ? t("loadBody", { code: tile.lastError })
+              : tile.lastError}
+          </p>
           <div className="row">
             <button type="button" className="primary" onClick={() => void store.reloadTile(tile.id)}>
-              Try again
+              {t("tryAgain")}
             </button>
             <button type="button" className="ghost" onClick={() => void store.openExternal(tile.url)}>
-              Open in browser
+              {t("openBrowser")}
             </button>
           </div>
         </div>
@@ -309,12 +317,11 @@ export function Pane() {
           <div className="swatch" style={{ background: tile.color }} />
           <h1>{tile.name}</h1>
           <p>
-            This browser view is the shell. The desktop app loads <span className="url">{tile.url}</span> in its own system
-            webview, with cookies that are not shared with any other tile.
+            {t("previewBody", { url: "" })} <span className="url">{tile.url}</span>
           </p>
-          {tile.sample ? <p className="muted">Sample tile for the layout. Remove it whenever you like.</p> : null}
+          {tile.sample ? <p className="muted">{t("sample")}</p> : null}
           <button type="button" className="ghost" onClick={() => void store.openExternal(tile.url)}>
-            Open in your browser
+            {t("openBrowserMenu")}
           </button>
         </div>
       </section>
@@ -323,7 +330,7 @@ export function Pane() {
   return (
     <section className="pane">
       <div className="hero subtle">
-        <p>Opening {tile.name}…</p>
+        <p>{t("opening", { name: tile.name })}</p>
       </div>
     </section>
   );

@@ -1,20 +1,22 @@
 import { useEffect, useState } from "react";
 import { BRAND } from "../lib/brand.ts";
 import { cx } from "../lib/cx.ts";
+import { useT, type Lang } from "../lib/i18n.ts";
 import { THEMES } from "../lib/themes.ts";
 import { useStore, type SettingsTab } from "../state.tsx";
 import type { Settings } from "../lib/types.ts";
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "general", label: "General" },
-  { id: "notifications", label: "Notifications" },
-  { id: "appearance", label: "Appearance" },
-  { id: "plan", label: "Your plan" },
-  { id: "about", label: "About" },
+  { id: "general", label: "tabGeneral" },
+  { id: "notifications", label: "tabNotifications" },
+  { id: "appearance", label: "tabAppearance" },
+  { id: "plan", label: "tabPlan" },
+  { id: "about", label: "tabAbout" },
 ];
 
 export function SettingsDialog() {
   const store = useStore();
+  const { t, lang, setLang } = useT();
   const snap = store.snap;
   const [draft, setDraft] = useState<Settings | null>(snap?.settings ?? null);
   const [key, setKey] = useState("");
@@ -27,32 +29,32 @@ export function SettingsDialog() {
     <div className="scrim" onMouseDown={store.closeOverlay}>
       <section className="dialog settings" role="dialog" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
         <aside>
-          <h2 id="settings-title">Settings</h2>
+          <h2 id="settings-title">{t("settings")}</h2>
           {TABS.map((tab) => (
             <button key={tab.id} type="button" className={cx(store.settingsTab === tab.id && "on")} onClick={() => store.openSettings(tab.id)}>
-              {tab.label}
+              {t(tab.label)}
             </button>
           ))}
         </aside>
         <div className="settings-body">
-          <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label="Close">
+          <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
             ×
           </button>
           {store.settingsTab === "general" ? (
             <>
-              <h3>General</h3>
+              <h3>{t("general")}</h3>
               <Toggle
-                label="Launch when the computer starts"
+                label={t("launch")}
                 checked={draft.launchAtStartup}
                 onChange={(value) => setDraft({ ...draft, launchAtStartup: value })}
               />
               <Toggle
-                label="Keep running in the tray when the window closes"
+                label={t("tray")}
                 checked={draft.closeToTray}
                 onChange={(value) => setDraft({ ...draft, closeToTray: value })}
               />
               <label className="field">
-                Unload an app after this many minutes away (0 keeps them awake)
+                {t("sleepMinutes")}
                 <input
                   type="number"
                   min={0}
@@ -62,7 +64,7 @@ export function SettingsDialog() {
                 />
               </label>
               <label className="field">
-                Restart a background app that passes this many megabytes
+                {t("memoryLimit")}
                 <input
                   type="number"
                   min={256}
@@ -72,55 +74,54 @@ export function SettingsDialog() {
                 />
               </label>
               <p className="muted">
-                Apps marked “keep awake” stay loaded so their badges can move. Everyone else falls asleep. A background tile past the
-                memory line is closed and opened again; its login stays in its private folder.
+                {t("sleepExplain")}
               </p>
-              <h3>Shortcuts</h3>
+              <h3>{t("shortcuts")}</h3>
               <ul className="keys">
-                <li>Ctrl+1 through Ctrl+9 switch tiles</li>
-                <li>Ctrl+plus and Ctrl+minus zoom the active app</li>
-                <li>Ctrl+0 resets zoom</li>
-                <li>Ctrl+comma opens settings</li>
-                <li>Drag a tile to reorder it. Right-click for mute, emoji, and sleep.</li>
+                <li>{t("key19")}</li>
+                <li>{t("keyZoom")}</li>
+                <li>{t("keyZero")}</li>
+                <li>{t("keyComma")}</li>
+                <li>{t("keyDrag")}</li>
               </ul>
               <button type="button" className="primary" onClick={() => void store.saveSettings(draft)}>
-                Save
+                {t("save")}
               </button>
             </>
           ) : null}
           {store.settingsTab === "notifications" ? (
             <>
-              <h3>Notifications</h3>
-              <p>Counts keep updating while notifications are quiet. Popups and the chime do not.</p>
+              <h3>{t("tabNotifications")}</h3>
+              <p>{t("notifLead")}</p>
               <div className="row">
                 <button type="button" className="primary" onClick={() => void store.pause("toggle")}>
-                  {store.paused ? "Resume everything" : "Pause everything"}
+                  {store.paused ? t("resumeEverything") : t("pauseEverything")}
                 </button>
                 <button type="button" className="ghost" onClick={() => void store.pause("hour")}>
-                  Pause for one hour
+                  {t("pauseHour")}
                 </button>
               </div>
-              <Toggle label="Play a short chime" checked={draft.notifySound} onChange={(value) => setDraft({ ...draft, notifySound: value })} />
-              <h3>Quiet hours</h3>
-              <Toggle label="Use quiet hours" checked={draft.quietEnabled} onChange={(value) => setDraft({ ...draft, quietEnabled: value })} />
+              <Toggle label={t("chime")} checked={draft.notifySound} onChange={(value) => setDraft({ ...draft, notifySound: value })} />
+              <h3>{t("quietHours")}</h3>
+              <Toggle label={t("useQuiet")} checked={draft.quietEnabled} onChange={(value) => setDraft({ ...draft, quietEnabled: value })} />
               <div className="row">
                 <label className="field">
-                  From
+                  {t("from")}
                   <input type="time" value={draft.quietStart} onChange={(event) => setDraft({ ...draft, quietStart: event.target.value })} />
                 </label>
                 <label className="field">
-                  Until
+                  {t("until")}
                   <input type="time" value={draft.quietEnd} onChange={(event) => setDraft({ ...draft, quietEnd: event.target.value })} />
                 </label>
               </div>
               <Toggle
-                label="Also stay quiet all weekend"
+                label={t("weekends")}
                 checked={draft.quietWeekends}
                 onChange={(value) => setDraft({ ...draft, quietWeekends: value })}
               />
-              <h3>Apps that go quiet</h3>
+              <h3>{t("quietApps")}</h3>
               <ul className="checks">
-                {snap.tiles.length === 0 ? <li className="muted">Add an app first.</li> : null}
+                {snap.tiles.length === 0 ? <li className="muted">{t("addFirst")}</li> : null}
                 {snap.tiles.map((tile) => (
                   <li key={tile.id}>
                     <label>
@@ -136,14 +137,23 @@ export function SettingsDialog() {
                 ))}
               </ul>
               <button type="button" className="primary" onClick={() => void store.saveSettings(draft)}>
-                Save
+                {t("save")}
               </button>
             </>
           ) : null}
           {store.settingsTab === "appearance" ? (
             <>
-              <h3>Sidebar colour</h3>
-              <p>Click the logo in the sidebar to cycle these. The websites themselves keep their own look.</p>
+              <h3>{t("language")}</h3>
+              <p>{t("languageLead")}</p>
+              <div className="row">
+                {(["en", "zh-CN"] as Lang[]).map((item) => (
+                  <button key={item} type="button" className={cx("ghost", lang === item && "primary")} onClick={() => setLang(item)}>
+                    {item === "en" ? "English" : "简体中文"}
+                  </button>
+                ))}
+              </div>
+              <h3>{t("sidebarColor")}</h3>
+              <p>{t("themeLead")}</p>
               <div className="theme-grid">
                 {THEMES.map((theme) => {
                   const locked = snap.plan === "basic" && theme.id !== "classic";
@@ -159,8 +169,8 @@ export function SettingsDialog() {
                         <i style={{ background: theme.vars["--sb-plate"] }} />
                         <i style={{ background: theme.vars["--sb-plate"] }} />
                       </span>
-                      <strong>{theme.label}</strong>
-                      <span>{theme.feel}</span>
+                      <strong>{t(`theme.${theme.id}`)}</strong>
+                      <span>{t(`feel.${theme.id}`)}</span>
                       {locked ? <em>Pro</em> : null}
                     </button>
                   );
@@ -170,41 +180,40 @@ export function SettingsDialog() {
           ) : null}
           {store.settingsTab === "plan" ? (
             <>
-              <h3>Your plan</h3>
+              <h3>{t("yourPlan")}</h3>
               <p className="plan-now">
-                {snap.plan === "pro" ? "Pro is on for this computer." : null}
-                {snap.plan === "trial" ? `Trial · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. No account, no card.` : null}
-                {snap.plan === "basic" ? "Basic · 2 apps, Classic theme." : null}
+                {snap.plan === "pro" ? t("planPro") : null}
+                {snap.plan === "trial" ? t("planTrial", { days: daysLeft === 1 ? t("day") : t("days", { n: daysLeft }) }) : null}
+                {snap.plan === "basic" ? t("planBasic") : null}
               </p>
               <div className="plans">
                 <article>
-                  <h4>Basic</h4>
-                  <p>Free</p>
+                  <h4>{t("basic")}</h4>
+                  <p>{t("free")}</p>
                   <ul>
-                    <li>2 apps of your choice</li>
-                    <li>Notifications and unread counts</li>
-                    <li>Mute, pause, and quiet hours</li>
-                    <li>Smart sleep</li>
-                    <li>Classic theme</li>
+                    <li>{t("b1")}</li>
+                    <li>{t("b2")}</li>
+                    <li>{t("b3")}</li>
+                    <li>{t("b4")}</li>
+                    <li>{t("b5")}</li>
                   </ul>
                 </article>
                 <article className="pro">
-                  <h4>Pro</h4>
-                  <p>Offline unlock</p>
+                  <h4>{t("pro")}</h4>
+                  <p>{t("offline")}</p>
                   <ul>
-                    <li>Unlimited apps and accounts</li>
-                    <li>All 6 colour themes</li>
-                    <li>Everything in Basic</li>
+                    <li>{t("p1")}</li>
+                    <li>{t("p2")}</li>
+                    <li>{t("p3")}</li>
                   </ul>
                 </article>
               </div>
               <p className="note">
-                Licensing here is a local stub. A key that starts with {BRAND.licensePrefix} unlocks Pro on this computer only. There is no
-                payment and nothing leaves the machine.
+                {t("licenseNote", { prefix: BRAND.licensePrefix })}
               </p>
               {snap.license.pro ? (
                 <button type="button" className="ghost" onClick={() => void store.deactivate()}>
-                  Remove from this computer
+                  {t("removeLicense")}
                 </button>
               ) : (
                 <form
@@ -218,22 +227,22 @@ export function SettingsDialog() {
                     value={key}
                     onChange={(event) => setKey(event.target.value)}
                     placeholder={`${BRAND.licensePrefix}-LOCAL`}
-                    aria-label="License key"
+                    aria-label={t("licenseKey")}
                     spellCheck={false}
                   />
                   <button type="submit" className="primary">
-                    Activate
+                    {t("activate")}
                   </button>
                 </form>
               )}
               <div className="row subtle-row">
                 {snap.plan !== "basic" ? (
                   <button type="button" className="texty" onClick={() => void store.endTrial()}>
-                    Preview Basic limits
+                    {t("previewBasic")}
                   </button>
                 ) : (
                   <button type="button" className="texty" onClick={() => void store.restoreTrial()}>
-                    Restore the 30-day trial
+                    {t("restoreTrial")}
                   </button>
                 )}
               </div>
@@ -243,13 +252,9 @@ export function SettingsDialog() {
             <>
               <h3>{BRAND.name}</h3>
               <p>{BRAND.description}</p>
-              <p>Version {BRAND.version}. No account. Tiles, settings, and each site’s cookies live in this computer’s app data.</p>
-              <p>
-                Built with Tauri 2 so Windows uses the system WebView2 and Mac uses WebKit. Each app tile uses that service’s own icon,
-                saved in the app. A website you add keeps a copy of its favicon, or a letter if the site has none. {BRAND.name} is not
-                affiliated with those services.
-              </p>
-              <p className="muted">Drag photos and files straight into a chat. The site receives the drop; {BRAND.name} does not upload it.</p>
+              <p>{t("aboutVersion", { version: BRAND.version })}</p>
+              <p>{t("aboutIcons", { brand: BRAND.name })}</p>
+              <p className="muted">{t("aboutDrop", { brand: BRAND.name })}</p>
             </>
           ) : null}
         </div>

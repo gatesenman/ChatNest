@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "chatnest"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -564,6 +564,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

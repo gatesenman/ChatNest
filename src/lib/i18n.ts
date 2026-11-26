@@ -1,0 +1,225 @@
+import { useEffect, useState } from "react";
+
+export type Lang = "en" | "zh-CN";
+
+const KEY = "chatnest.lang";
+
+function detect(): Lang {
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === "en" || saved === "zh-CN") return saved;
+  } catch {
+    /* private mode */
+  }
+  const lang = (navigator.language || "en").toLowerCase();
+  return lang.startsWith("zh") ? "zh-CN" : "en";
+}
+
+let current: Lang = detect();
+if (typeof document !== "undefined") document.documentElement.lang = current;
+
+const STR: Record<string, Record<Lang, string>> = {
+  paused: { en: "Paused", "zh-CN": "已暂停" },
+  quietChip: { en: "Quiet hours", "zh-CN": "安静时段" },
+  minimize: { en: "Minimize", "zh-CN": "最小化" },
+  maximize: { en: "Maximize", "zh-CN": "最大化" },
+  close: { en: "Close", "zh-CN": "关闭" },
+  cycleTheme: { en: "{label}. {feel}. Click to switch theme.", "zh-CN": "{label}。{feel}。点击切换主题。" },
+  addApp: { en: "Add an app", "zh-CN": "添加应用" },
+  pauseAll: { en: "Pause everything", "zh-CN": "全部暂停" },
+  resumeAll: { en: "Resume notifications", "zh-CN": "恢复通知" },
+  settings: { en: "Settings", "zh-CN": "设置" },
+  emptyTitle: { en: "All your chats, one window", "zh-CN": "所有聊天，一个窗口" },
+  emptyBody: {
+    en: "Add WhatsApp, Gmail, Teams, or any site. Each tile is its own login, stored only on this computer.",
+    "zh-CN": "添加 WhatsApp、Gmail、Teams 或任意网站。每个磁贴是独立登录，只存在这台电脑上。",
+  },
+  offTitle: { en: "{name} is turned off", "zh-CN": "{name} 已关闭" },
+  offBody: {
+    en: "Basic keeps two apps running. Swap this one in, or unlock Pro for every tile.",
+    "zh-CN": "基础版同时只运行两个应用。换上这个，或解锁专业版以打开全部磁贴。",
+  },
+  swapIn: { en: "Swap into Basic", "zh-CN": "换进基础版" },
+  yourPlan: { en: "Your plan", "zh-CN": "你的方案" },
+  asleepTitle: { en: "{name} is asleep", "zh-CN": "{name} 在休眠" },
+  asleepBody: {
+    en: "It has been quiet, so {brand} unloaded it to save memory. The login stays in this tile’s private session.",
+    "zh-CN": "它已经安静了一会儿，{brand} 把它卸掉以节省内存。登录仍留在这个磁贴自己的会话里。",
+  },
+  wake: { en: "Wake", "zh-CN": "唤醒" },
+  loadTitle: { en: "{name} did not load", "zh-CN": "{name} 没有打开" },
+  loadBody: {
+    en: "The system webview reported {code}. ChatNest does not change the proxy, user agent, or TLS. Try again, or open it in your browser.",
+    "zh-CN": "系统网页组件报告 {code}。ChatNest 没有改代理、用户代理或 TLS。可以重试，或用浏览器打开。",
+  },
+  tryAgain: { en: "Try again", "zh-CN": "重试" },
+  openBrowser: { en: "Open in browser", "zh-CN": "在浏览器中打开" },
+  previewBody: {
+    en: "This browser view is the shell. The desktop app loads this address in its own system webview, with cookies that are not shared with any other tile.",
+    "zh-CN": "这是外壳。桌面版会用系统网页组件单独打开这个地址，饼干不会和其他磁贴共用。",
+  },
+  sample: { en: "Sample tile for the layout. Remove it whenever you like.", "zh-CN": "这是布局用的示例磁贴，可以随时移除。" },
+  opening: { en: "Opening {name}…", "zh-CN": "正在打开 {name}…" },
+  boot: { en: "Opening ChatNest…", "zh-CN": "正在打开 ChatNest…" },
+  retry: { en: "Retry", "zh-CN": "重试" },
+  catalogLead: { en: "The same app can be added twice. Each tile gets a separate login.", "zh-CN": "同一个应用可以加两次。每个磁贴有各自的登录。" },
+  search: { en: "Search chats, mail, AI…", "zh-CN": "搜索聊天、邮件、AI…" },
+  searchLabel: { en: "Search apps", "zh-CN": "搜索应用" },
+  noMatch: { en: "No apps match that search.", "zh-CN": "没有匹配的应用。" },
+  addedCount: { en: "{count} added", "zh-CN": "已添加 {count}" },
+  name: { en: "Name", "zh-CN": "名称" },
+  address: { en: "Address", "zh-CN": "地址" },
+  customColor: { en: "Custom colour", "zh-CN": "自定义颜色" },
+  back: { en: "Back", "zh-CN": "返回" },
+  addWebsite: { en: "Add website", "zh-CN": "添加网站" },
+  "group.all": { en: "All", "zh-CN": "全部" },
+  "group.messages": { en: "Messages", "zh-CN": "消息" },
+  "group.mail": { en: "Mail", "zh-CN": "邮件" },
+  "group.work": { en: "Work", "zh-CN": "工作" },
+  "group.ai": { en: "AI", "zh-CN": "AI" },
+  "group.social": { en: "Social", "zh-CN": "社交" },
+  "group.selling": { en: "Selling", "zh-CN": "卖家" },
+  "group.other": { en: "Other", "zh-CN": "其他" },
+  mute: { en: "Mute", "zh-CN": "静音" },
+  unmute: { en: "Unmute", "zh-CN": "取消静音" },
+  allowSleep: { en: "Allow sleep", "zh-CN": "允许休眠" },
+  keepAwake: { en: "Keep awake", "zh-CN": "保持唤醒" },
+  ignoreQuiet: { en: "Ignore quiet hours", "zh-CN": "不受安静时段影响" },
+  includeQuiet: { en: "Include in quiet hours", "zh-CN": "加入安静时段" },
+  reset: { en: "Reset", "zh-CN": "重置" },
+  reload: { en: "Reload page", "zh-CN": "重新加载" },
+  fresh: { en: "Fresh start", "zh-CN": "重新开始" },
+  sleepNow: { en: "Sleep now", "zh-CN": "立即休眠" },
+  openBrowserMenu: { en: "Open in your browser", "zh-CN": "在浏览器中打开" },
+  memoryAbout: { en: "About {mb} MB", "zh-CN": "大约 {mb} MB" },
+  memoryUnknown: { en: "Memory is counted per session when the system reports it.", "zh-CN": "系统能统计到时，按会话计算内存。" },
+  save: { en: "Save", "zh-CN": "保存" },
+  remove: { en: "Remove", "zh-CN": "移除" },
+  confirmRemove: { en: "Confirm remove", "zh-CN": "确认移除" },
+  emoji: { en: "Emoji tag", "zh-CN": "表情标签" },
+  swapTitle: { en: "Basic keeps two apps", "zh-CN": "基础版只保留两个应用" },
+  swapBody: {
+    en: "{name} is on the sidebar, but only two tiles can run. Turn one off to use it, or unlock Pro.",
+    "zh-CN": "{name} 已在侧栏，但只能同时运行两个。关掉一个来使用它，或解锁专业版。",
+  },
+  swapFor: { en: "Use {incoming} instead of {current}", "zh-CN": "用 {incoming} 替换 {current}" },
+  lru: { en: "least recently used", "zh-CN": "最久未用" },
+  seePro: { en: "See Pro", "zh-CN": "查看专业版" },
+  leaveOff: { en: "Leave it turned off", "zh-CN": "保持关闭" },
+  tabGeneral: { en: "General", "zh-CN": "通用" },
+  tabNotifications: { en: "Notifications", "zh-CN": "通知" },
+  tabAppearance: { en: "Appearance", "zh-CN": "外观" },
+  tabPlan: { en: "Your plan", "zh-CN": "你的方案" },
+  tabAbout: { en: "About", "zh-CN": "关于" },
+  general: { en: "General", "zh-CN": "通用" },
+  launch: { en: "Launch when the computer starts", "zh-CN": "开机时启动" },
+  tray: { en: "Keep running in the tray when the window closes", "zh-CN": "关闭窗口后留在托盘" },
+  sleepMinutes: { en: "Unload an app after this many minutes away (0 keeps them awake)", "zh-CN": "离开这么多分钟后卸载应用（0 表示一直保持）" },
+  memoryLimit: { en: "Restart a background app that passes this many megabytes", "zh-CN": "后台应用超过这么多 MB 就重启" },
+  sleepExplain: {
+    en: "Every open tile stays loaded so badges can move, until it falls asleep. Keep-awake tiles never sleep. A background tile past the memory line is closed and opened again; its login stays in its private folder.",
+    "zh-CN": "打开的磁贴会一直留着，角标才能更新，直到它休眠。设为保持唤醒的不会休眠。后台应用超过内存线会被关掉再打开，登录仍在它自己的文件夹里。",
+  },
+  shortcuts: { en: "Shortcuts", "zh-CN": "快捷键" },
+  key19: { en: "Ctrl+1 through Ctrl+9 switch tiles", "zh-CN": "Ctrl+1 到 Ctrl+9 切换磁贴" },
+  keyZoom: { en: "Ctrl+plus and Ctrl+minus zoom the active app", "zh-CN": "Ctrl+加号和 Ctrl+减号缩放当前应用" },
+  keyZero: { en: "Ctrl+0 resets zoom", "zh-CN": "Ctrl+0 恢复缩放" },
+  keyComma: { en: "Ctrl+comma opens settings", "zh-CN": "Ctrl+逗号打开设置" },
+  keyDrag: { en: "Drag a tile to reorder it. Right-click for mute, emoji, and sleep.", "zh-CN": "拖动磁贴可排序。右键可静音、加表情、休眠。" },
+  notifLead: { en: "Counts keep updating while notifications are quiet. Popups and the chime do not.", "zh-CN": "安静时数字仍会更新，弹窗和提示音不会。" },
+  resumeEverything: { en: "Resume everything", "zh-CN": "全部恢复" },
+  pauseEverything: { en: "Pause everything", "zh-CN": "全部暂停" },
+  pauseHour: { en: "Pause for one hour", "zh-CN": "暂停一小时" },
+  chime: { en: "Play a short chime", "zh-CN": "播放短提示音" },
+  quietHours: { en: "Quiet hours", "zh-CN": "安静时段" },
+  useQuiet: { en: "Use quiet hours", "zh-CN": "启用安静时段" },
+  from: { en: "From", "zh-CN": "从" },
+  until: { en: "Until", "zh-CN": "到" },
+  weekends: { en: "Also stay quiet all weekend", "zh-CN": "周末全天安静" },
+  quietApps: { en: "Apps that go quiet", "zh-CN": "进入安静的应用" },
+  addFirst: { en: "Add an app first.", "zh-CN": "请先添加一个应用。" },
+  sidebarColor: { en: "Sidebar colour", "zh-CN": "侧栏颜色" },
+  themeLead: { en: "Click the logo in the sidebar to cycle these. The websites themselves keep their own look.", "zh-CN": "点击侧栏标志可轮换这些主题。网站本身的外观不变。" },
+  language: { en: "Language", "zh-CN": "语言" },
+  languageLead: { en: "Follows this computer unless you pick one.", "zh-CN": "默认跟随这台电脑，也可以在这里改。" },
+  planPro: { en: "Pro is on for this computer.", "zh-CN": "这台电脑已解锁专业版。" },
+  planTrial: { en: "Trial · {days} left. No account, no card.", "zh-CN": "试用 · 还剩 {days}。不用账号，也不用银行卡。" },
+  planBasic: { en: "Basic · 2 apps, Classic theme.", "zh-CN": "基础版 · 2 个应用，经典主题。" },
+  basic: { en: "Basic", "zh-CN": "基础版" },
+  free: { en: "Free", "zh-CN": "免费" },
+  pro: { en: "Pro", "zh-CN": "专业版" },
+  offline: { en: "Offline unlock", "zh-CN": "离线解锁" },
+  b1: { en: "2 apps of your choice", "zh-CN": "任选 2 个应用" },
+  b2: { en: "Notifications and unread counts", "zh-CN": "通知和未读数" },
+  b3: { en: "Mute, pause, and quiet hours", "zh-CN": "静音、暂停和安静时段" },
+  b4: { en: "Smart sleep", "zh-CN": "智能休眠" },
+  b5: { en: "Classic theme", "zh-CN": "经典主题" },
+  p1: { en: "Unlimited apps and accounts", "zh-CN": "不限应用和账号" },
+  p2: { en: "All 6 colour themes", "zh-CN": "全部 6 种颜色主题" },
+  p3: { en: "Everything in Basic", "zh-CN": "包含基础版的全部功能" },
+  licenseNote: {
+    en: "Licensing here is a local stub. A key that starts with {prefix} unlocks Pro on this computer only. There is no payment and nothing leaves the machine.",
+    "zh-CN": "这里的许可是本地占位。以 {prefix} 开头的密钥只在这台电脑上解锁专业版。没有付款，也不会把任何东西发出去。",
+  },
+  removeLicense: { en: "Remove from this computer", "zh-CN": "从这台电脑移除" },
+  licenseKey: { en: "License key", "zh-CN": "许可密钥" },
+  activate: { en: "Activate", "zh-CN": "激活" },
+  previewBasic: { en: "Preview Basic limits", "zh-CN": "预览基础版限制" },
+  restoreTrial: { en: "Restore the 30-day trial", "zh-CN": "恢复 30 天试用" },
+  aboutVersion: { en: "Version {version}. No account. Tiles, settings, and each site’s cookies live in this computer’s app data.", "zh-CN": "版本 {version}。没有账号。磁贴、设置和每个网站的饼干都在这台电脑的应用数据里。" },
+  aboutIcons: {
+    en: "Built with Tauri 2 so Windows uses the system WebView2 and Mac uses WebKit. Each app tile uses that service’s own icon, saved in the app. A website you add keeps a copy of its favicon, or a letter if the site has none. {brand} is not affiliated with those services.",
+    "zh-CN": "用 Tauri 2 构建，Windows 使用系统 WebView2，Mac 使用 WebKit。每个应用磁贴用的是该服务自己的图标，并随应用保存。你添加的网站会留下一份它的站点图标，没有的话就用字母。{brand} 与这些服务没有隶属关系。",
+  },
+  aboutDrop: { en: "Drag photos and files straight into a chat. The site receives the drop; {brand} does not upload it.", "zh-CN": "把照片和文件直接拖进聊天。网站收到文件，{brand} 不会上传它。" },
+  added: { en: "Added {name}. Sign in on its own page — the login stays on this computer.", "zh-CN": "已添加 {name}。在它自己的页面登录，登录信息只留在这台电脑上。" },
+  proTheme: { en: "That colour theme is part of Pro. Classic stays free.", "zh-CN": "这个颜色主题属于专业版。经典主题仍然免费。" },
+  proRemoved: { en: "Pro was removed from this computer.", "zh-CN": "已从这台电脑移除专业版。" },
+  day: { en: "1 day", "zh-CN": "1 天" },
+  days: { en: "{n} days", "zh-CN": "{n} 天" },
+  "theme.classic": { en: "Classic", "zh-CN": "经典" },
+  "theme.ocean": { en: "Ocean", "zh-CN": "海洋" },
+  "theme.forest": { en: "Forest", "zh-CN": "森林" },
+  "theme.lavender": { en: "Lavender", "zh-CN": "薰衣草" },
+  "theme.sakura": { en: "Sakura", "zh-CN": "樱花" },
+  "theme.paper": { en: "Paper", "zh-CN": "纸本" },
+  "feel.classic": { en: "Dark & orange", "zh-CN": "深色与橙色" },
+  "feel.ocean": { en: "Calm blue", "zh-CN": "沉静的蓝" },
+  "feel.forest": { en: "Soft green", "zh-CN": "柔和的绿" },
+  "feel.lavender": { en: "Gentle purple", "zh-CN": "淡雅的紫" },
+  "feel.sakura": { en: "Light pink", "zh-CN": "浅粉" },
+  "feel.paper": { en: "Light", "zh-CN": "浅色" },
+};
+
+export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
+  const row = STR[key];
+  let text = row ? row[lang] : key;
+  if (vars) {
+    for (const [name, value] of Object.entries(vars)) {
+      text = text.replaceAll(`{${name}}`, String(value));
+    }
+  }
+  return text;
+}
+
+export function setLang(lang: Lang) {
+  current = lang;
+  try {
+    localStorage.setItem(KEY, lang);
+  } catch {
+    /* ignore */
+  }
+  if (typeof document !== "undefined") document.documentElement.lang = lang;
+  window.dispatchEvent(new Event("chatnest-lang"));
+}
+
+export function useT() {
+  const [lang, setLangState] = useState<Lang>(current);
+  useEffect(() => {
+    const onChange = () => setLangState(current);
+    window.addEventListener("chatnest-lang", onChange);
+    return () => window.removeEventListener("chatnest-lang", onChange);
+  }, []);
+  const t = (key: string, vars?: Record<string, string | number>) => translate(lang, key, vars);
+  return { lang, t, setLang };
+}

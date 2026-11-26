@@ -4,12 +4,14 @@ import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
 import { iconSource } from "../lib/brands.ts";
+import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
 
 export function Catalog() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<CatalogGroup | "all">("all");
@@ -34,10 +36,10 @@ export function Catalog() {
       <section className="dialog catalog" role="dialog" aria-labelledby="catalog-title" onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
-            <h2 id="catalog-title">Add an app</h2>
-            <p>The same app can be added twice. Each tile gets a separate login.</p>
+            <h2 id="catalog-title">{t("addApp")}</h2>
+            <p>{t("catalogLead")}</p>
           </div>
-          <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label="Close">
+          <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
             ×
           </button>
         </header>
@@ -46,13 +48,13 @@ export function Catalog() {
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search chats, mail, AI…"
-            aria-label="Search apps"
+            placeholder={t("search")}
+            aria-label={t("searchLabel")}
           />
           <div className="chips">
             {GROUPS.map((item) => (
               <button key={item.id} type="button" className={cx(group === item.id && "on")} onClick={() => setGroup(item.id)}>
-                {item.label}
+                {t(`group.${item.id}`)}
               </button>
             ))}
           </div>
@@ -74,11 +76,11 @@ export function Catalog() {
             }}
           >
             <label>
-              Name
-              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Client portal" />
+              {t("name")}
+              <input value={name} onChange={(event) => setName(event.target.value)} placeholder={t("name")} />
             </label>
             <label>
-              Address
+              {t("address")}
               <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" />
             </label>
             <div className="swatches">
@@ -92,20 +94,20 @@ export function Catalog() {
                   onClick={() => setColor(swatch)}
                 />
               ))}
-              <input type="color" value={color} aria-label="Custom colour" onChange={(event) => setColor(event.target.value)} />
+              <input type="color" value={color} aria-label={t("customColor")} onChange={(event) => setColor(event.target.value)} />
             </div>
             <div className="row">
               <button type="button" className="ghost" onClick={() => setCustom(false)}>
-                Back
+                {t("back")}
               </button>
               <button type="submit" className="primary">
-                Add website
+                {t("addWebsite")}
               </button>
             </div>
           </form>
         ) : (
           <div className="grid">
-            {items.length === 0 ? <p className="empty">No apps match that search.</p> : null}
+            {items.length === 0 ? <p className="empty">{t("noMatch")}</p> : null}
             {items.map((entry) => {
               const count = counts.get(entry.id) ?? 0;
               return (
@@ -128,8 +130,8 @@ export function Catalog() {
                     {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={entry.name} />}
                   </span>
                   <span className="card-name">{entry.name}</span>
-                  {entry.hint ? <span className="hint">{entry.hint}</span> : <span className="hint">{entry.group}</span>}
-                  {count > 0 ? <span className="count">{count} added</span> : null}
+                  {entry.hint ? <span className="hint">{entry.hint}</span> : <span className="hint">{t(`group.${entry.group}`)}</span>}
+                  {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
                 </button>
               );
             })}

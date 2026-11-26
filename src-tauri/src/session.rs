@@ -287,6 +287,11 @@ pub fn id_at(app: &AppHandle, index: usize) -> Option<String> {
     lock().model.tiles.get(index).map(|tile| tile.id.clone())
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn active_id() -> Option<String> {
+    lock().model.active_id.clone()
+}
+
 pub fn tile_name(app: &AppHandle, id: &str) -> String {
     lock()
         .model

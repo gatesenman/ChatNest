@@ -88,7 +88,9 @@ No Windows 10/11 machine, no self-hosted worker, and no Wine were available here
 
 A Windows 10/11 session of 0.2.0 showed the Add-an-app dialog peeking out from behind the WebView2 child. Hiding that child is not enough: the HWND stays in the compositor. While a catalog, settings, menu, plan, or swap dialog is open, and while a tile is showing its own error card, the page is moved to a 1×1 rectangle off the window and hidden. Closing the dialog puts it back. Checked on Linux: the catalog covers the page, and the page is gone until the dialog closes.
 
-`chat.deepseek.com` failed with `ERR_SSL_PROTOCOL_ERROR`. ChatNest does not set a user agent, proxy, or TLS flag, so that handshake is the system webview’s. The Edge error sheet is replaced by “DeepSeek did not load”, with Try again and Open in browser. A lab page that prints `ERR_SSL_PROTOCOL_ERROR` on its own line took the same path.
+`chat.deepseek.com` failed with `ERR_SSL_PROTOCOL_ERROR`. ChatNest does not set a user agent, proxy, or TLS flag, so that handshake is the system webview’s. On the user’s PC, curl through the same proxy fails too. The Edge error sheet is replaced by “did not load”, with Try again and Open in browser.
+
+A later Windows 11 pass (150% DPI, WebView2 151) showed three more things. Inactive tiles were destroyed, so coming back reloaded WhatsApp and badges could not arrive. Every awake tile now keeps its webview; only sleep or remove destroys it, and the selected one is brought back on top. Ctrl+1–9 inside a page are caught with a Windows keyboard hook while ChatNest is the foreground process, and the page script still reports them. Launching the exe again while the window is in the tray calls ShowWindow and SetForegroundWindow on the existing instance. The shell follows zh-CN when Windows does. Tauri 2.12 does not expose WebView2 profile names, so each tile still has its own user-data folder and browser process.
 
 Every catalog tile now uses a bundled full-color icon from that service (apple-touch icon, product PNG, or favicon), not a white glyph or a letter. Any website stores a copy of the site’s favicon when it is added, or a letter if the site has none.
 

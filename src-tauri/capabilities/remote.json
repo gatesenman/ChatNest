@@ -1,6 +1,7 @@
 {
   "identifier": "remote-tiles",
   "windows": ["main"],
+  "webviews": ["tile-*"],
   "remote": {
     "urls": ["https://*", "http://*", "https://*/*", "http://*/*"]
   },

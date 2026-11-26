@@ -1,4 +1,6 @@
 mod favicon;
+#[cfg(windows)]
+mod hotkeys;
 mod logic;
 mod model;
 mod session;
@@ -24,6 +26,8 @@ pub fn run() {
         }))
         .setup(|app| {
             session::install(app.handle())?;
+            #[cfg(windows)]
+            hotkeys::install(app.handle().clone());
             if let Err(error) = tray::install(app.handle()) {
                 eprintln!("chatnest tray: {error}");
             }

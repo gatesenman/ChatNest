@@ -27,7 +27,9 @@ pub fn label(id: &str) -> String {
 pub fn sync(app: &AppHandle) -> Result<(), String> {
     let briefs = session::briefs(app);
     for tile in &briefs {
-        if tile.enabled && !tile.sleeping && (tile.keep_awake || tile.active) {
+        // Keep every awake tile's webview. Closing it on blur reloads the page
+        // and drops badges. Sleep and a removed tile are the only reasons to destroy one.
+        if tile.enabled && !tile.sleeping {
             ensure(app, &tile.id)?;
         } else {
             close(app, &tile.id);
@@ -141,7 +143,7 @@ fn ensure_child(
     let app_popup = app.clone();
     let directory_popup = directory.clone();
     let builder = WebviewBuilder::new(label(id), WebviewUrl::External(url))
-        .initialization_script(&script)
+        .initialization_script_for_all_frames(&script)
         .data_directory(directory)
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
@@ -210,7 +212,7 @@ fn ensure_satellite(
         .shadow(false)
         .inner_size(width as f64, height as f64)
         .position(x as f64, y as f64)
-        .initialization_script(&script)
+        .initialization_script_for_all_frames(&script)
         .data_directory(directory)
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
@@ -348,65 +350,83 @@ pub fn layout(app: &AppHandle) {
     };
     let visible = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
     let overlay = session::overlay_open(app);
-    for tile in session::briefs(app) {
-        // A child webview is a native window above the shell. Any dialog, menu, or
-        // error card has to move that window out of the way, not merely paint over it.
-        let show = visible
-            && !overlay
-            && !session::is_held(app, &tile.id)
-            && tile.active
-            && tile.enabled
-            && !tile.sleeping
-            && !tile.failed;
-        #[cfg(any(
-            target_os = "linux",
-            target_os = "dragonfly",
-            target_os = "freebsd",
-            target_os = "netbsd",
-            target_os = "openbsd"
-        ))]
-        {
-            if let Some(satellite) = app.get_webview_window(&label(&tile.id)) {
-                if show {
-                    let (x, y, width, height) = pane_screen(&window);
-                    let _ = satellite.set_position(PhysicalPosition::new(x, y));
-                    let _ = satellite.set_size(PhysicalSize::new(width, height));
-                    let _ = satellite.show();
-                } else {
-                    // Unmap it, and park it off-screen in case the window manager leaves it mapped.
-                    let _ = satellite.set_position(PhysicalPosition::new(-8000, -8000));
-                    let _ = satellite.hide();
-                }
+    if overlay {
+        // The tile webview keeps keyboard focus until we hand it back, so Esc never
+        // reached the shell dialog.
+        let _ = window.set_focus();
+    }
+    let tiles = session::briefs(app);
+    // Park every hidden tile first, then show the active one so it is the top child.
+    for pass in [false, true] {
+        for tile in &tiles {
+            let show = visible
+                && !overlay
+                && !session::is_held(app, &tile.id)
+                && tile.active
+                && tile.enabled
+                && !tile.sleeping
+                && !tile.failed;
+            if show != pass {
                 continue;
             }
+            place(app, &window, &tile.id, show);
         }
-        let Some(webview) = app.get_webview(&label(&tile.id)) else {
-            continue;
-        };
+    }
+}
+
+fn place(app: &AppHandle, window: &tauri::WebviewWindow, id: &str, show: bool) {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    if let Some(satellite) = app.get_webview_window(&label(id)) {
         if show {
-            let (position, size) = content_logical(&window);
-            let _ = webview.set_bounds(Rect {
-                position: position.into(),
-                size: size.into(),
-            });
-            let _ = webview.show();
+            let (x, y, width, height) = pane_screen(window);
+            let _ = satellite.set_position(PhysicalPosition::new(x, y));
+            let _ = satellite.set_size(PhysicalSize::new(width, height));
+            let _ = satellite.show();
         } else {
-            conceal(&webview);
+            let _ = satellite.set_position(PhysicalPosition::new(-8000, -8000));
+            let _ = satellite.hide();
         }
+        return;
+    }
+    let Some(webview) = app.get_webview(&label(id)) else {
+        return;
+    };
+    if show {
+        let (position, size) = content_logical(window);
+        let _ = webview.set_bounds(Rect {
+            position: position.into(),
+            size: size.into(),
+        });
+        let _ = webview.show();
+    } else {
+        conceal(&webview);
     }
 }
 
 /// WebView2's IsVisible flag does not always take a child HWND out of the compositor.
 /// A 1×1 rectangle off the parent window cannot cover a dialog even when hide is ignored.
 fn conceal(webview: &tauri::Webview) {
+    let parked = Rect {
+        position: LogicalPosition::new(-8000.0, -8000.0).into(),
+        size: LogicalSize::new(1.0, 1.0).into(),
+    };
+    // SetIsVisible is not enough on WebView2: the child HWND stays above the shell.
+    // Move it off the parent, hide it, then move it again in case hide() shows it.
+    let _ = webview.set_bounds(parked);
+    let _ = webview.hide();
     let _ = webview.set_bounds(Rect {
         position: LogicalPosition::new(-8000.0, -8000.0).into(),
         size: LogicalSize::new(1.0, 1.0).into(),
     });
-    let _ = webview.hide();
 }
 
-const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var lines=text.split(/\n/).map(function(line){return line.trim();});var own=lines.filter(function(line){return /^ERR_[A-Z0-9_]+$/.test(line);})[0];if(own&&text.length<4000&&lines.length<40)return own;var node=document.querySelector(".error-code,#error-code");if(node){var coded=(node.textContent||"").match(/ERR_[A-Z0-9_]+/);if(coded)return coded[0];}if(document.querySelector("#main-frame-error,.neterror,.interstitial-wrapper")){var coded2=text.match(/ERR_[A-Z0-9_]+/);return coded2?coded2[0]:"ERR_FAILED";}var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";return "";}catch(e){return "";}})()"##;
+const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var edge=/Microsoft Edge|连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_/i.test(text);if(coded&&(edge||node||text.length<5000))return coded[0];if(edge&&text.length<8000)return "ERR_FAILED";return "";}catch(e){return "";}})()"##;
 
 fn classify_probe(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -421,9 +441,7 @@ fn classify_probe(raw: &str) -> Option<String> {
 }
 
 fn friendly_load_error(code: &str) -> String {
-    format!(
-        "The system webview reported {code}. ChatNest does not set a custom user agent, proxy, or TLS option, so this is the connection itself."
-    )
+    code.to_string()
 }
 
 fn note_finished(app: &AppHandle, id: &str, url: &Url) {
@@ -497,9 +515,27 @@ fn pane_screen(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
 
 pub fn present(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
         let _ = window.unminimize();
+        let _ = window.show();
         let _ = window.set_focus();
+        #[cfg(windows)]
+        force_foreground(&window);
+    }
+}
+
+#[cfg(windows)]
+fn force_foreground(window: &tauri::WebviewWindow) {
+    let Ok(handle) = window.hwnd() else {
+        return;
+    };
+    let hwnd = handle.0 as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        };
+        ShowWindow(hwnd, SW_RESTORE);
+        ShowWindow(hwnd, SW_SHOW);
+        SetForegroundWindow(hwnd);
     }
 }
 

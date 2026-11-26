@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "./lib/backend.ts";
+import { useT } from "./lib/i18n.ts";
 import { findCatalog } from "./lib/catalog.ts";
 import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } from "./lib/logic.ts";
 import type { AddTileInput, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
@@ -74,6 +75,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [swapId, setSwapId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
+  const { lang, t } = useT();
   const shotApplied = useRef(false);
   const snapRef = useRef<Snapshot | null>(null);
   snapRef.current = snap;
@@ -151,7 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const message = caught instanceof Error ? caught.message : String(caught);
       if (message.toLowerCase().includes("limit")) return;
       if (message.toLowerCase().includes("theme")) {
-        setNotice("That colour theme is part of Pro. Classic stays free.");
+        setNotice(t("proTheme"));
         setSettingsTab("plan");
         setOverlay("settings");
         return;
@@ -221,7 +223,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply(result.snapshot);
           setOverlay(null);
           if (result.limited) setSwapId(result.tileId);
-          else setNotice(`Added ${entry.name}. Sign in on its own page — the login stays on this computer.`);
+          else setNotice(t("added", { name: entry.name }));
         } catch (caught) {
           fail(caught);
         }
@@ -302,7 +304,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       deactivate: async () => {
         apply(await backend.deactivateLicense());
-        setNotice("Pro was removed from this computer.");
+        setNotice(t("proRemoved"));
       },
       endTrial: async () => apply(await backend.endTrial()),
       restoreTrial: async () => apply(await backend.restoreTrial()),
@@ -310,7 +312,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       restartTile: async (id) => apply(await backend.restartTile(id)),
       openExternal: async (url) => backend.openExternal(url),
     };
-  }, [clock, error, menu, notice, overlay, ready, settingsTab, snap, swapId]);
+  }, [clock, error, lang, menu, notice, overlay, ready, settingsTab, snap, swapId, t]);
+
+  useEffect(() => {
+    if (!overlay && !menu && !swapId) return;
+    const timer = window.setTimeout(() => {
+      const node = document.querySelector<HTMLElement>(".dialog input, .dialog button, .menu button, .menu input");
+      node?.focus();
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [overlay, menu, swapId]);
 
   useEffect(() => {
     if (!store || !snap) return;
@@ -349,10 +360,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   if (!ready || !store || !snap) {
     return (
       <div className="boot">
-        <p>{error ? error : "Opening ChatNest…"}</p>
+        <p>{error ? error : t("boot")}</p>
         {error ? (
           <button type="button" onClick={() => window.location.reload()}>
-            Try again
+            {t("retry")}
           </button>
         ) : null}
       </div>

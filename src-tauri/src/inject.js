@@ -27,28 +27,17 @@
     }
   }
 
+  if (window.__chatnestTile) return;
+  window.__chatnestTile = true;
+
   function send(partial) {
     const data = JSON.stringify({ id: TILE_ID, token: TILE_TOKEN, ...partial });
+    titleBus(data);
     const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-    if (!invoke) {
-      titleBus(data);
-      return;
-    }
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) titleBus(data);
-    }, 500);
+    if (!invoke) return;
     Promise.resolve()
       .then(() => invoke("report_tile", { payload: data }))
-      .then(() => {
-        settled = true;
-        clearTimeout(timer);
-      })
-      .catch(() => {
-        settled = true;
-        clearTimeout(timer);
-        titleBus(data);
-      });
+      .catch(() => {});
   }
 
   try {
@@ -69,7 +58,7 @@
     (event) => {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod || event.altKey) return;
-      const key = event.key;
+      const key = /^Digit[1-9]$/.test(event.code) ? event.code.slice(5) : event.code === "Digit0" ? "0" : event.key;
       if (/^[1-9]$/.test(key) || key === "+" || key === "=" || key === "-" || key === "_" || key === "0" || key === ",") {
         send({ kind: "hotkey", key });
         event.preventDefault();

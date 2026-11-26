@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { useT } from "../lib/i18n.ts";
 import { useStore, swapTarget } from "../state.tsx";
 
 const EMOJIS = ["🏠", "💼", "❤️", "⭐", "🛒", "📦", "💬", "🌙", "📌", "☕", "✨", "🔔"];
 
 export function TileMenu() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   const menu = store.menu;
   const tile = snap && menu ? snap.tiles.find((item) => item.id === menu.tileId) : undefined;
@@ -34,7 +36,7 @@ export function TileMenu() {
         }}
       >
         <label>
-          Name
+          {t("name")}
           <input value={name} onChange={(event) => setName(event.target.value)} />
         </label>
         <div className="emoji-row">
@@ -43,16 +45,16 @@ export function TileMenu() {
               {item}
             </button>
           ))}
-          <input value={emoji} onChange={(event) => setEmoji(event.target.value)} aria-label="Emoji tag" maxLength={8} />
+          <input value={emoji} onChange={(event) => setEmoji(event.target.value)} aria-label={t("emoji")} maxLength={8} />
         </div>
         <button type="button" onClick={() => void store.patchTile(tile.id, { muted: !tile.muted })}>
-          {tile.muted ? "Unmute" : "Mute"}
+          {tile.muted ? t("unmute") : t("mute")}
         </button>
         <button type="button" onClick={() => void store.patchTile(tile.id, { keepAwake: !tile.keepAwake })}>
-          {tile.keepAwake ? "Allow sleep" : "Keep awake"}
+          {tile.keepAwake ? t("allowSleep") : t("keepAwake")}
         </button>
         <button type="button" onClick={() => void store.patchTile(tile.id, { quiet: !tile.quiet })}>
-          {tile.quiet ? "Ignore quiet hours" : "Include in quiet hours"}
+          {tile.quiet ? t("ignoreQuiet") : t("includeQuiet")}
         </button>
         <div className="zoom-row">
           <button type="button" onClick={() => void store.patchTile(tile.id, { zoom: tile.zoom - 0.1 })}>
@@ -63,17 +65,17 @@ export function TileMenu() {
             +
           </button>
           <button type="button" onClick={() => void store.patchTile(tile.id, { zoom: 1 })}>
-            Reset
+            {t("reset")}
           </button>
         </div>
         <button type="button" onClick={() => void store.reloadTile(tile.id)}>
-          Reload page
+          {t("reload")}
         </button>
         <button type="button" onClick={() => void store.restartTile(tile.id)}>
-          Fresh start
+          {t("fresh")}
         </button>
         <button type="button" onClick={() => void store.patchTile(tile.id, { sleeping: !tile.sleeping })}>
-          {tile.sleeping ? "Wake" : "Sleep now"}
+          {tile.sleeping ? t("wake") : t("sleepNow")}
         </button>
         <button
           type="button"
@@ -82,18 +84,18 @@ export function TileMenu() {
             store.closeMenu();
           }}
         >
-          Open in your browser
+          {t("openBrowserMenu")}
         </button>
         <p className="muted tiny">
-          {tile.memoryMb != null ? `About ${tile.memoryMb} MB` : "Memory is counted per session when the system reports it."}
+          {tile.memoryMb != null ? t("memoryAbout", { mb: tile.memoryMb }) : t("memoryUnknown")}
         </p>
         <label>
-          Address
+          {t("address")}
           <input value={url} onChange={(event) => setUrl(event.target.value)} />
         </label>
         <div className="row">
           <button type="submit" className="primary">
-            Save
+            {t("save")}
           </button>
           <button
             type="button"
@@ -106,7 +108,7 @@ export function TileMenu() {
               void store.removeTile(tile.id);
             }}
           >
-            {confirm ? "Confirm remove" : "Remove"}
+            {confirm ? t("confirmRemove") : t("remove")}
           </button>
         </div>
       </form>
@@ -116,6 +118,7 @@ export function TileMenu() {
 
 export function SwapDialog() {
   const store = useStore();
+  const { t } = useT();
   const snap = store.snap;
   if (!snap || !store.swapId) return null;
   const incoming = snap.tiles.find((tile) => tile.id === store.swapId);
@@ -125,22 +128,20 @@ export function SwapDialog() {
   return (
     <div className="scrim" onMouseDown={store.closeOverlay}>
       <section className="dialog narrow" role="dialog" aria-labelledby="swap-title" onMouseDown={(event) => event.stopPropagation()}>
-        <h2 id="swap-title">Basic keeps two apps</h2>
-        <p>
-          {incoming.name} is on the sidebar, but only two tiles can run. Turn one off to use it, or unlock Pro.
-        </p>
+        <h2 id="swap-title">{t("swapTitle")}</h2>
+        <p>{t("swapBody", { name: incoming.name })}</p>
         <div className="stack">
           {enabled.map((tile) => (
             <button key={tile.id} type="button" className="ghost wide" onClick={() => void store.confirmSwap(tile.id)}>
-              Use {incoming.name} instead of {tile.name}
-              {suggested?.id === tile.id ? " · least recently used" : ""}
+              {t("swapFor", { incoming: incoming.name, current: tile.name })}
+              {suggested?.id === tile.id ? ` · ${t("lru")}` : ""}
             </button>
           ))}
           <button type="button" className="primary" onClick={() => store.openSettings("plan")}>
-            See Pro
+            {t("seePro")}
           </button>
           <button type="button" className="texty" onClick={store.closeOverlay}>
-            Leave it turned off
+            {t("leaveOff")}
           </button>
         </div>
       </section>
