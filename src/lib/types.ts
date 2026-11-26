@@ -56,6 +56,20 @@ export type ProxyTest = {
   error: string | null;
 };
 
+export type InboxItem = {
+  id: string;
+  tileId: string;
+  tileName: string;
+  color: string;
+  icon: string;
+  catalogId: string;
+  title: string;
+  body: string;
+  at: number;
+  read: boolean;
+  source: string;
+};
+
 export type Settings = {
   launchAtStartup: boolean;
   closeToTray: boolean;
@@ -69,6 +83,9 @@ export type Settings = {
   quietWeekends: boolean;
   notifySound: boolean;
   fitWidth: boolean;
+  aiEnabled?: boolean;
+  aiBaseUrl?: string;
+  aiModel?: string;
 };
 
 export type License = {
@@ -96,6 +113,11 @@ export type Snapshot = Model & {
   shot: string | null;
   basicLimit: number;
   autostartError: string | null;
+  inbox?: InboxItem[];
+  inboxUnread?: number;
+  aiHasKey?: boolean;
+  assistantOpen?: boolean;
+  routeNote?: string | null;
 };
 
 export type TilePatch = {

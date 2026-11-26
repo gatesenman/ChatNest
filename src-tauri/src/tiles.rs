@@ -95,6 +95,12 @@ fn session_try_hidden() -> bool {
 
 /// Mirrors "overlay open or shell hidden" for the UI-thread fast path (no session lock there).
 pub static OVERLAY_OR_HIDDEN: AtomicBool = AtomicBool::new(false);
+pub static ASSISTANT_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// Desktop Chrome UA without the "Edg/" token. Sites such as Web WeChat treat the
+/// default WebView2 UA as an outdated / unsupported browser and abort the load.
+pub const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+
 
 /// Pane rectangle in physical client pixels: right of the sidebar, below the title bar,
 /// to the exact right and bottom edge. Floor the inset so the page overlaps the shell by
@@ -103,7 +109,12 @@ pub fn pane_physical(inner: PhysicalSize<u32>, scale: f64) -> (PhysicalPosition<
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     let x = (brand().sidebar_width * scale).floor() as i32;
     let y = (brand().titlebar_height * scale).floor() as i32;
-    let width = (inner.width as i32 - x).max(1) as u32;
+    let right = if ASSISTANT_OPEN.load(Ordering::Relaxed) {
+        (360.0 * scale).floor() as i32
+    } else {
+        0
+    };
+    let width = (inner.width as i32 - x - right).max(1) as u32;
     let height = (inner.height as i32 - y).max(1) as u32;
     (PhysicalPosition::new(x, y), PhysicalSize::new(width, height))
 }
@@ -278,6 +289,7 @@ fn ensure_child(
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
         .enable_clipboard_access()
+        .user_agent(CHROME_UA)
         .zoom_hotkeys_enabled(false)
         .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))
@@ -355,6 +367,7 @@ fn ensure_satellite(
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
         .enable_clipboard_access()
+        .user_agent(CHROME_UA)
         .zoom_hotkeys_enabled(false)
         .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))
@@ -432,6 +445,7 @@ fn open_popup<R: tauri::Runtime>(
         .data_directory(directory.to_path_buf())
         .data_store_identifier(bytes)
         .scroll_bar_style(bar_style())
+        .user_agent(CHROME_UA)
         .disable_drag_drop_handler()
         .enable_clipboard_access();
     #[cfg(windows)]
@@ -688,7 +702,7 @@ fn conceal(webview: &tauri::Webview) {
     });
 }
 
-const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var edge=/Microsoft Edge|连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_/i.test(text);if(coded&&(edge||node||text.length<5000))return coded[0];if(edge&&text.length<8000)return "ERR_FAILED";if(text.length<2200&&/couldn.t sign you in|this browser or app may not be secure|browser is not supported|sign-in is not supported|不支持此浏览器|请使用浏览器打开/i.test(text))return "ERR_BLOCKED";return "";}catch(e){return "";}})()"##;
+const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";var href=String(location.href||"");var title=String(document.title||"");var info=" proto="+proto+" href="+href.slice(0,180)+" title="+title.slice(0,80)+" text="+text.replace(/\s+/g," ").slice(0,160);if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED"+info;var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var interstitial=!!node||/连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_|嗯… 无法访问|无法访问此页面/i.test(text);if(coded&&interstitial)return coded[0]+info;if(interstitial&&text.length<8000)return "ERR_FAILED"+info;if(text.length<2200&&/couldn.t sign you in|this browser or app may not be secure|browser is not supported|sign-in is not supported|不支持此浏览器|请使用浏览器打开/i.test(text))return "ERR_BLOCKED"+info;return "ok"+info;}catch(e){return "err:"+e;}})()"##;
 
 fn classify_probe(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -703,7 +717,17 @@ fn classify_probe(raw: &str) -> Option<String> {
 }
 
 fn friendly_load_error(code: &str) -> String {
-    code.to_string()
+    code.split_whitespace().next().unwrap_or(code).to_string()
+}
+
+/// Rebuild this tile using a temporary route (does not change the saved proxy).
+pub fn retry_route(app: &AppHandle, id: &str, mode: Option<&str>) -> Result<(), String> {
+    crate::session::set_route_override(id, mode);
+    if let Some(mode) = mode {
+        crate::session::note_route(id, &format!("已改用{mode}重试。"));
+    }
+    crate::session::clear_error(app, id);
+    rebuild(app, id)
 }
 
 fn note_finished(app: &AppHandle, id: &str, url: &Url) {
@@ -730,6 +754,18 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
     crate::diag::line(&format!("probe {id} {raw}"));
     let held = session::release_hold(app, id);
     let changed = if let Some(code) = classify_probe(&raw) {
+        if crate::session::should_retry_direct(id) {
+            crate::diag::line(&format!("probe {id} {code} → retry direct (system proxy failed)"));
+            crate::session::set_route_override(id, Some("direct"));
+            crate::session::note_route(id, "系统代理打不开此页，已改用直连。");
+            let app = app.clone();
+            let id = id.to_string();
+            std::thread::spawn(move || {
+                let _ = crate::tiles::rebuild(&app, &id);
+                let _ = crate::session::publish(&app);
+            });
+            return;
+        }
         session::mark_error(app, id, friendly_load_error(&code));
         true
     } else {
@@ -926,6 +962,7 @@ fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
         .enable_clipboard_access()
+        .user_agent(CHROME_UA)
         .zoom_hotkeys_enabled(false)
         .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))

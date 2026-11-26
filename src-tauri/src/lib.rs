@@ -1,4 +1,5 @@
 pub mod diag;
+mod ai;
 mod favicon;
 mod fit;
 mod logic;
@@ -136,7 +137,15 @@ pub fn run() {
             test_proxy,
             set_language,
             pop_out_tile,
-            dock_tile
+            dock_tile,
+            retry_tile,
+            inbox_mark,
+            inbox_clear,
+            set_assistant,
+            set_ai_key,
+            assistant_run,
+            page_text,
+            page_insert
         ])
         .build(tauri::generate_context!())
         .expect("failed to start ChatNest")
@@ -584,6 +593,129 @@ async fn dock_tile(app: tauri::AppHandle, id: String) -> Result<Snapshot, String
     off_ui(move || {
         tiles::dock(&app, &id)?;
         Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn retry_tile(app: tauri::AppHandle, id: String, mode: Option<String>) -> Result<Snapshot, String> {
+    off_ui(move || {
+        tiles::retry_route(&app, &id, mode.as_deref())?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn inbox_mark(app: tauri::AppHandle, id: Option<String>, read: bool) -> Result<Snapshot, String> {
+    off_ui(move || {
+        session::inbox_mark(id.as_deref(), read);
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn inbox_clear(app: tauri::AppHandle) -> Result<Snapshot, String> {
+    off_ui(move || {
+        session::inbox_clear();
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_assistant(app: tauri::AppHandle, open: bool) -> Result<Snapshot, String> {
+    off_ui(move || {
+        session::set_assistant(open);
+        tiles::request_layout();
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_ai_key(app: tauri::AppHandle, key: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        session::set_ai_key(&key)?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn assistant_run(app: tauri::AppHandle, task: String, tile_id: Option<String>, context: Option<String>) -> Result<String, String> {
+    off_ui(move || {
+        match task.as_str() {
+            "digest" => {
+                let items = session::inbox_unread_items();
+                if !ai::config().enabled || !ai::config().has_key {
+                    return Ok(ai::local_digest(&items));
+                }
+                let mut blob = String::new();
+                for (app_name, title, body) in &items {
+                    blob.push_str(&format!("[{app_name}] {title} {body}\n"));
+                }
+                ai::complete(
+                    "你是 ChatNest 的消息助手。根据未读通知列出优先事项，用中文，简短分点，指出哪条最紧急。不要编造通知里没有的内容。",
+                    &blob,
+                )
+            }
+            "summarize" | "translate" | "draft" => {
+                let text = context.unwrap_or_default();
+                if text.trim().is_empty() {
+                    return Err("这一页没有可读取的文字。".into());
+                }
+                let (system, user) = match task.as_str() {
+                    "summarize" => (
+                        "你是页面助手。用中文给出这段页面的简短摘要，列出要点，不要编造。",
+                        text,
+                    ),
+                    "translate" => (
+                        "把下面的页面或草稿译成简洁的中文。若原文已是中文，则译成英文。只输出译文。",
+                        text,
+                    ),
+                    _ => (
+                        "你是客服与聊天助手。根据页面内容起草一条可以直接发出的回复，语气得体、简短。只输出回复正文。",
+                        text,
+                    ),
+                };
+                let _ = tile_id;
+                ai::complete(system, &user)
+            }
+            _ => Err("未知的助手任务。".into()),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn page_text(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    off_ui(move || {
+        let Some(webview) = app.get_webview(&tiles::label(&id)) else {
+            return Err("这个应用还没有打开。".into());
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let script = "(function(){try{var t=(document.body&&document.body.innerText)||'';return t.replace(/\\s+/g,' ').slice(0,12000);}catch(e){return '';}})()";
+        webview.eval_with_callback(script, move |raw| { let _ = tx.send(raw); }).map_err(|error| error.to_string())?;
+        let raw = rx.recv_timeout(std::time::Duration::from_secs(3)).map_err(|_| "读取页面超时。".to_string())?;
+        Ok(serde_json::from_str::<String>(&raw).unwrap_or(raw))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn page_insert(app: tauri::AppHandle, id: String, text: String) -> Result<(), String> {
+    off_ui(move || {
+        let Some(webview) = app.get_webview(&tiles::label(&id)) else {
+            return Err("这个应用还没有打开。".into());
+        };
+        let payload = serde_json::to_string(&text).unwrap_or_default();
+        let script = format!(
+            "(function(t){{try{{var el=document.activeElement; if(el&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'||el.isContentEditable)){{document.execCommand('insertText',false,t); return 'inserted';}} if(navigator.clipboard&&navigator.clipboard.writeText){{navigator.clipboard.writeText(t); return 'copied';}} return 'none';}}catch(e){{return 'err';}}}})({payload})"
+        );
+        let _ = webview.eval(script);
+        Ok(())
     })
     .await
 }

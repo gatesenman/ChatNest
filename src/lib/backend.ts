@@ -43,6 +43,14 @@ export type Backend = {
   setLanguage(lang: string): Promise<void>;
   popOutTile(id: string): Promise<Snapshot>;
   setToastIcon(id: string, png: string): Promise<void>;
+  retryTile(id: string, mode?: string | null): Promise<Snapshot>;
+  inboxMark(id: string | null, read: boolean): Promise<Snapshot>;
+  inboxClear(): Promise<Snapshot>;
+  setAssistant(open: boolean): Promise<Snapshot>;
+  setAiKey(key: string): Promise<Snapshot>;
+  assistantRun(task: string, tileId?: string | null, context?: string | null): Promise<string>;
+  pageText(id: string): Promise<string>;
+  pageInsert(id: string, text: string): Promise<void>;
   dockTile(id: string): Promise<Snapshot>;
   testProxy(id: string | null, proxy: ProxyInput): Promise<ProxyTest>;
   on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
@@ -171,6 +179,14 @@ class BrowserBackend implements Backend {
   async setLanguage() {}
   async popOutTile(_id: string) { return this.getState(); }
   async setToastIcon() {}
+  async retryTile() { return this.getState(); }
+  async inboxMark() { return this.getState(); }
+  async inboxClear() { return this.getState(); }
+  async setAssistant() { return this.getState(); }
+  async setAiKey() { return this.getState(); }
+  async assistantRun() { return "在浏览器预览里没有 AI 接口。"; }
+  async pageText() { return document.body?.innerText?.slice(0, 12000) ?? ""; }
+  async pageInsert() {}
   async dockTile(_id: string) { return this.getState(); }
   async testProxy(): Promise<ProxyTest> {
     return { ok: false, ip: null, country: null, ms: 0, error: "Only the desktop app can test a proxy." };
@@ -283,6 +299,38 @@ class DesktopBackend implements Backend {
   async setToastIcon(id: string, png: string) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("set_toast_icon", { id, png });
+  }
+  async retryTile(id: string, mode?: string | null) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("retry_tile", { id, mode: mode ?? null });
+  }
+  async inboxMark(id: string | null, read: boolean) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("inbox_mark", { id, read });
+  }
+  async inboxClear() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("inbox_clear");
+  }
+  async setAssistant(open: boolean) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("set_assistant", { open });
+  }
+  async setAiKey(key: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("set_ai_key", { key });
+  }
+  async assistantRun(task: string, tileId?: string | null, context?: string | null) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("assistant_run", { task, tileId: tileId ?? null, context: context ?? null });
+  }
+  async pageText(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("page_text", { id });
+  }
+  async pageInsert(id: string, text: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("page_insert", { id, text });
   }
   async dockTile(id: string) {
     const { invoke } = await import("@tauri-apps/api/core");

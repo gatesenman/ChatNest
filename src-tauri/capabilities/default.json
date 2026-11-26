@@ -45,6 +45,14 @@
     "allow-test-proxy",
     "allow-set-language",
     "allow-pop-out-tile",
-    "allow-dock-tile"
+    "allow-dock-tile",
+    "allow-retry-tile",
+    "allow-inbox-mark",
+    "allow-inbox-clear",
+    "allow-set-assistant",
+    "allow-set-ai-key",
+    "allow-assistant-run",
+    "allow-page-text",
+    "allow-page-insert"
   ]
 }

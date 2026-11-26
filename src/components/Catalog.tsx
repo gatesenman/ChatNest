@@ -6,6 +6,7 @@ import { useStore } from "../state.tsx";
 import { iconSource } from "../lib/brands.ts";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
+import { Icon, X } from "./Icon.tsx";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
 const CARD_MIN = 148;
@@ -54,7 +55,7 @@ export function Catalog() {
             </p>
           </div>
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
-            ×
+            <Icon icon={X} size={18} />
           </button>
         </header>
         <div className="filters">

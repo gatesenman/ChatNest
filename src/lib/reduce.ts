@@ -31,6 +31,9 @@ export function defaultSettings(): Settings {
     quietWeekends: true,
     notifySound: true,
     fitWidth: true,
+    aiEnabled: false,
+    aiBaseUrl: "",
+    aiModel: "deepseek-chat",
   };
 }
 

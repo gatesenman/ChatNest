@@ -63,7 +63,9 @@ impl Upstream {
 /// same string or WebView2 refuses to create them.
 pub fn browser_args(id: &str, proxy: &TileProxy) -> Result<String, String> {
     let mut args = String::from(BASE_ARGS);
-    match proxy.mode.as_str() {
+    let override_mode = crate::session::route_override(id);
+    let mode = override_mode.as_deref().unwrap_or(proxy.mode.as_str());
+    match mode {
         "direct" => args.push_str(" --no-proxy-server"),
         "http" | "https" | "socks5" => {
             let upstream = Upstream::from_tile(id, proxy).ok_or_else(|| "The proxy needs a host and a port.".to_string())?;

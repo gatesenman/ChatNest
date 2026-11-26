@@ -9,6 +9,7 @@ import type { Tile } from "../lib/types.ts";
 import { iconSource } from "../lib/brands.ts";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
+import { Icon, Bell, Moon, Pause, Play, Plus, RotateCw, Settings, Sparkles, Lock } from "./Icon.tsx";
 
 export function Logo({ size = 30 }: { size?: number }) {
   return (
@@ -106,10 +107,17 @@ export function Sidebar() {
           />
         ))}
         <button type="button" className="tile add" aria-label={t("addApp")} onClick={store.openCatalog}>
-          <span className="plus">+</span>
+          <span className="plus"><Icon icon={Plus} /></span>
         </button>
       </div>
       <div className="dock">
+        <button type="button" className={cx("dock-btn", store.overlay === "inbox" && "on")} aria-label={t("inboxTitle")} onClick={store.openInbox}>
+          <Icon icon={Bell} />
+          {(snap.inboxUnread ?? 0) > 0 ? <span className="badge">{snap.inboxUnread}</span> : null}
+        </button>
+        <button type="button" className={cx("dock-btn", store.assistant && "on")} aria-label={t("assistant")} onClick={() => void store.setAssistant(!store.assistant)}>
+          <Icon icon={Sparkles} />
+        </button>
         <button
           type="button"
           className={cx("dock-btn", store.paused && "on")}
@@ -117,10 +125,10 @@ export function Sidebar() {
           aria-label={store.paused ? t("resumeAll") : t("pauseAll")}
           onClick={() => void store.pause("toggle")}
         >
-          <PauseIcon />
+          <Icon icon={store.paused ? Play : Pause} />
         </button>
-        <button type="button" className="dock-btn" aria-label={t("settings")} onClick={() => store.openSettings("general")}>
-          <GearIcon />
+        <button type="button" className={cx("dock-btn", store.overlay === "settings" && "on")} aria-label={t("settings")} onClick={() => store.openSettings("general")}>
+          <Icon icon={Settings} />
         </button>
       </div>
     </nav>
@@ -224,16 +232,12 @@ function TileButton({
       {tile.emoji ? <span className="tag">{tile.emoji}</span> : null}
       {tile.enabled && tile.sleeping ? (
         <span className="moon" aria-hidden="true">
-          <svg viewBox="0 0 16 16">
-            <path fill="currentColor" d="M9.4 2.1a5.4 5.4 0 1 0 4.5 8.1A4.3 4.3 0 1 1 9.4 2.1z" />
-          </svg>
+          <Icon icon={Moon} size={11} />
         </span>
       ) : null}
       {!tile.enabled ? (
         <span className="lock" aria-hidden="true">
-          <svg viewBox="0 0 16 16">
-            <path fill="currentColor" d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7h1zm1.2 0h3.6V5a1.8 1.8 0 0 0-3.6 0v2z" />
-          </svg>
+          <Icon icon={Lock} size={11} />
         </span>
       ) : null}
     </div>
@@ -301,9 +305,13 @@ export function Pane() {
                 ? t("loadBody", { code: tile.lastError })
                 : tile.lastError}
           </p>
+          {snap.routeNote ? <p className="muted">{snap.routeNote}</p> : null}
           <div className="row">
             <button type="button" className="primary" onClick={() => void store.reloadTile(tile.id)}>
-              {t("tryAgain")}
+              <Icon icon={RotateCw} size={16} /> {t("tryAgain")}
+            </button>
+            <button type="button" className="ghost" onClick={() => void store.retryTile(tile.id, "direct")}>
+              {t("retryDirect")}
             </button>
             <button type="button" className="ghost" onClick={() => void store.openExternal(tile.url)}>
               {t("openBrowser")}
@@ -341,21 +349,3 @@ export function Pane() {
   );
 }
 
-function PauseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" />
-    </svg>
-  );
-}
-
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4zm8.2 2.7-1.5-.3a6.8 6.8 0 0 0-.7-1.6l.8-1.3-1.5-1.5-1.3.8a6.8 6.8 0 0 0-1.6-.7L14.1 5h-2.2l-.3 1.5a6.8 6.8 0 0 0-1.6.7L8.7 6.4 7.2 7.9l.8 1.3a6.8 6.8 0 0 0-.7 1.6L5.8 11.1v2.2l1.5.3a6.8 6.8 0 0 0 .7 1.6l-.8 1.3 1.5 1.5 1.3-.8a6.8 6.8 0 0 0 1.6.7l.3 1.5h2.2l.3-1.5a6.8 6.8 0 0 0 1.6-.7l1.3.8 1.5-1.5-.8-1.3a6.8 6.8 0 0 0 .7-1.6l1.5-.3z"
-      />
-    </svg>
-  );
-}

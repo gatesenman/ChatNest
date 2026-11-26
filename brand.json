@@ -1,7 +1,7 @@
 {
   "name": "ChatNest",
   "identifier": "app.chatnest.desktop",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "All your chats in one light window.",
   "sidebarWidth": 68,
   "titlebarHeight": 40,

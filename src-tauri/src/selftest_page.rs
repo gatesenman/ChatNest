@@ -163,6 +163,37 @@ pub fn run(app: &AppHandle, id: &str, other: &str) -> Vec<Step> {
         ok: !loaded || sw <= cw + 1,
         detail: format!("loaded={loaded} {real} {}", crate::fit::describe(id)),
     });
+
+    // WeChat web failed on this PC when the tile used the system Clash proxy.
+    // Load should succeed (possibly after an automatic direct retry).
+    crate::session::set_route_override(id, None);
+    navigate(app, id, "https://wx.qq.com/");
+    let start_wx = Instant::now();
+    let mut loaded = false;
+    let mut err: Option<String> = None;
+    while start_wx.elapsed() < Duration::from_secs(28) {
+        let title = tile_eval(app, id, "return document.title");
+        err = crate::session::get_state(app)
+            .tiles
+            .iter()
+            .find(|tile| tile.id == id)
+            .and_then(|tile| tile.last_error.clone());
+        let clean = err.as_deref().map(|code| !code.starts_with("ERR_")).unwrap_or(true);
+        if clean && (title.contains("微信") || title.contains("WeChat") || title.contains("Weixin")) {
+            loaded = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let wx = metrics(app, id);
+    crate::selftest::shot_point("wechat");
+    let note = crate::session::route_note(id).unwrap_or_default();
+    out.push(Step {
+        name: "wechat-load",
+        ok: loaded && err.as_deref().map(|code| !code.starts_with("ERR_")).unwrap_or(true),
+        detail: format!("loaded={loaded} err={err:?} note={note} {wx}"),
+    });
+
     out.append(&mut notify);
     out
 }

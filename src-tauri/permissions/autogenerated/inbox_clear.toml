@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-inbox-clear"
+description = "Enables the inbox_clear command without any pre-configured scope."
+commands.allow = ["inbox_clear"]
+
+[[permission]]
+identifier = "deny-inbox-clear"
+description = "Denies the inbox_clear command without any pre-configured scope."
+commands.deny = ["inbox_clear"]

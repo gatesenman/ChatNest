@@ -28,6 +28,14 @@ fn main() {
             "set_language",
             "pop_out_tile",
             "dock_tile",
+            "retry_tile",
+            "inbox_mark",
+            "inbox_clear",
+            "set_assistant",
+            "set_ai_key",
+            "assistant_run",
+            "page_text",
+            "page_insert",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

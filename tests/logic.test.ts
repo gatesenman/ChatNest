@@ -32,6 +32,9 @@ const settings: Settings = {
   quietWeekends: true,
   notifySound: true,
   fitWidth: true,
+  aiEnabled: false,
+  aiBaseUrl: "",
+  aiModel: "deepseek-chat",
 };
 
 function tile(partial: Partial<Tile>): Tile {

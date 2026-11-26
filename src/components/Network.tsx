@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n.ts";
 import type { ProxyInput, ProxyMode, ProxyTest } from "../lib/types.ts";
 import { useStore } from "../state.tsx";
+import { Icon, X } from "./Icon.tsx";
 
 const MODES: ProxyMode[] = ["system", "direct", "http", "https", "socks5"];
 
@@ -75,7 +76,7 @@ export function NetworkDialog() {
             <p>{t("networkLead")}</p>
           </div>
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
-            ×
+            <Icon icon={X} size={18} />
           </button>
         </header>
         <div className="mode-list" role="radiogroup" aria-label={t("networkTitle", { name: tile.name })}>

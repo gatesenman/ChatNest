@@ -53,6 +53,7 @@ fn in_front(app: &AppHandle, id: &str) -> bool {
 pub fn incoming(app: &AppHandle, id: &str, heading: &str, body: &str, nid: Option<String>, source: &str) {
     let heading: String = heading.chars().take(120).collect();
     let body: String = body.chars().take(240).collect();
+    crate::session::inbox_push(id, &heading, &body, source);
     let front = in_front(app, id);
     let Some((label, sound)) = crate::session::notification_gate(id, &format!("{heading}\n{body}"), front) else {
         note(format!("{source}|{id}|{heading}|blocked"));

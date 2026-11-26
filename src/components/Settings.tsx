@@ -5,10 +5,12 @@ import { useT, type Lang } from "../lib/i18n.ts";
 import { THEMES } from "../lib/themes.ts";
 import { useStore, type SettingsTab } from "../state.tsx";
 import type { Settings } from "../lib/types.ts";
+import { Icon, X } from "./Icon.tsx";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "tabGeneral" },
   { id: "notifications", label: "tabNotifications" },
+  { id: "ai", label: "tabAi" },
   { id: "appearance", label: "tabAppearance" },
   { id: "plan", label: "tabPlan" },
   { id: "about", label: "tabAbout" },
@@ -20,6 +22,7 @@ export function SettingsDialog() {
   const snap = store.snap;
   const [draft, setDraft] = useState<Settings | null>(snap?.settings ?? null);
   const [key, setKey] = useState("");
+  const [aiKey, setAiKey] = useState("");
   useEffect(() => {
     if (snap) setDraft(snap.settings);
   }, [snap]);
@@ -38,7 +41,7 @@ export function SettingsDialog() {
         </aside>
         <div className="settings-body">
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
-            ×
+            <Icon icon={X} size={18} />
           </button>
           {store.settingsTab === "general" ? (
             <>
@@ -140,6 +143,56 @@ export function SettingsDialog() {
               <button type="button" className="primary" onClick={() => void store.saveSettings(draft)}>
                 {t("save")}
               </button>
+            </>
+          ) : null}
+          {store.settingsTab === "ai" ? (
+            <>
+              <h3>{t("tabAi")}</h3>
+              <p className="muted">{t("aiLead")}</p>
+              <Toggle
+                label={t("aiEnabled")}
+                checked={!!draft.aiEnabled}
+                onChange={(value) => setDraft({ ...draft, aiEnabled: value })}
+              />
+              <label className="field">
+                {t("aiBaseUrl")}
+                <input
+                  value={draft.aiBaseUrl ?? ""}
+                  placeholder="https://api.deepseek.com/v1"
+                  onChange={(event) => setDraft({ ...draft, aiBaseUrl: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                {t("aiModel")}
+                <input
+                  value={draft.aiModel ?? "deepseek-chat"}
+                  placeholder="deepseek-chat"
+                  onChange={(event) => setDraft({ ...draft, aiModel: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                {t("aiKey")}
+                <input
+                  type="password"
+                  value={aiKey}
+                  placeholder={snap.aiHasKey ? t("aiKeySet") : t("aiKeyPlaceholder")}
+                  onChange={(event) => setAiKey(event.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <p className="muted">{t("aiPrivacy")}</p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    void store.saveSettings({ ...draft, aiEnabled: draft.aiEnabled, aiBaseUrl: draft.aiBaseUrl, aiModel: draft.aiModel });
+                    if (aiKey.trim()) void store.setAiKey(aiKey).then(() => setAiKey(""));
+                  }}
+                >
+                  {t("save")}
+                </button>
+              </div>
             </>
           ) : null}
           {store.settingsTab === "appearance" ? (

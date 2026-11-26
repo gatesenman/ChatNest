@@ -1,7 +1,7 @@
 {
   "name": "chatnest",
   "private": true,
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "All your chats in one light window.",
   "type": "module",
   "scripts": {
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.9.1",
+    "lucide-react": "^1.81.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

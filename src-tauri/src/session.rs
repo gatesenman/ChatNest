@@ -14,7 +14,7 @@ use crate::logic::{
     theme_allowed, trial_ends_at, Plan, BASIC_LIMIT,
 };
 use crate::model::{
-    brand, AddTile, AddTileResult, License, Model, Settings, Snapshot, Tile, TilePatch,
+    brand, AddTile, AddTileResult, InboxItem, License, Model, Settings, Snapshot, Tile, TilePatch,
 };
 
 static SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
@@ -36,6 +36,11 @@ pub struct Session {
     last_rich: HashMap<String, i64>,
     last_notify: HashMap<String, i64>,
     last_notify_text: HashMap<String, (String, i64)>,
+    /// Temporary route (e.g. "direct") when the configured proxy could not open the page.
+    route_override: HashMap<String, String>,
+    retried_direct: HashSet<String>,
+    route_notes: HashMap<String, String>,
+    pub assistant_open: bool,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +120,10 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             last_rich: HashMap::new(),
             last_notify: HashMap::new(),
             last_notify_text: HashMap::new(),
+            route_override: HashMap::new(),
+            retried_direct: HashSet::new(),
+            route_notes: HashMap::new(),
+            assistant_open: false,
         }));
     {
         let mut session = lock();
@@ -165,12 +174,17 @@ fn load_model(path: &Path) -> Model {
     }
 }
 
+fn try_session() -> Option<std::sync::MutexGuard<'static, Session>> {
+    Some(
+        SESSION
+            .get()?
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()),
+    )
+}
+
 fn lock() -> std::sync::MutexGuard<'static, Session> {
-    SESSION
-        .get()
-        .expect("session")
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
+    try_session().expect("session")
 }
 
 pub fn publish(app: &AppHandle) -> Snapshot {
@@ -240,6 +254,11 @@ fn snapshot_of(session: &Session) -> Snapshot {
         shot: session.shot.clone(),
         basic_limit: BASIC_LIMIT,
         autostart_error: session.autostart_error.clone(),
+        inbox: session.model.inbox.clone(),
+        inbox_unread: session.model.inbox.iter().filter(|item| !item.read).count() as u32,
+        ai_has_key: crate::vault::get("ai").is_some_and(|key| !key.is_empty()),
+        assistant_open: session.assistant_open,
+        route_note: session.model.active_id.as_ref().and_then(|id| session.route_notes.get(id).cloned()),
     }
 }
 
@@ -1009,6 +1028,115 @@ pub fn tile_zoom(id: &str) -> Option<f64> {
 
 pub fn fit_width_enabled() -> bool {
     lock().model.settings.fit_width
+}
+
+pub fn ai_settings() -> (bool, String, String) {
+    let settings = lock().model.settings.clone();
+    (settings.ai_enabled, settings.ai_base_url, settings.ai_model)
+}
+
+pub fn set_ai_key(key: &str) -> Result<(), String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        crate::vault::delete("ai");
+    } else {
+        crate::vault::set("ai", trimmed)?;
+    }
+    Ok(())
+}
+
+pub fn assistant_open() -> bool {
+    lock().assistant_open
+}
+
+pub fn set_assistant(open: bool) {
+    lock().assistant_open = open;
+    crate::tiles::ASSISTANT_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn route_override(id: &str) -> Option<String> {
+    try_session()?.route_override.get(id).cloned()
+}
+
+pub fn set_route_override(id: &str, mode: Option<&str>) {
+    let mut session = lock();
+    match mode {
+        Some(mode) => {
+            session.route_override.insert(id.to_string(), mode.to_string());
+        }
+        None => {
+            session.route_override.remove(id);
+            session.route_notes.remove(id);
+        }
+    }
+}
+
+pub fn should_retry_direct(id: &str) -> bool {
+    let mut session = lock();
+    let Some(tile) = session.model.tiles.iter().find(|tile| tile.id == id) else { return false };
+    if tile.proxy.mode != "system" {
+        return false;
+    }
+    if session.route_override.get(id).is_some() || session.retried_direct.contains(id) {
+        return false;
+    }
+    session.retried_direct.insert(id.to_string());
+    true
+}
+
+pub fn note_route(id: &str, text: &str) {
+    lock().route_notes.insert(id.to_string(), text.to_string());
+}
+
+pub fn route_note(id: &str) -> Option<String> {
+    lock().route_notes.get(id).cloned()
+}
+
+pub fn inbox_push(id: &str, title: &str, body: &str, source: &str) {
+    let mut session = lock();
+    let Some(tile) = session.model.tiles.iter().find(|tile| tile.id == id).cloned() else { return };
+    let item = InboxItem {
+        id: format!("n{:x}{:x}", now_ms(), session.model.inbox.len()),
+        tile_id: tile.id,
+        tile_name: tile.name,
+        color: tile.color,
+        icon: tile.icon,
+        catalog_id: tile.catalog_id,
+        title: title.chars().take(160).collect(),
+        body: body.chars().take(400).collect(),
+        at: now_ms(),
+        read: false,
+        source: source.into(),
+    };
+    session.model.inbox.insert(0, item);
+    session.model.inbox.truncate(300);
+    session.dirty = true;
+}
+
+pub fn inbox_mark(id: Option<&str>, read: bool) {
+    let mut session = lock();
+    for item in &mut session.model.inbox {
+        if id.map(|want| want == item.id).unwrap_or(true) {
+            item.read = read;
+        }
+    }
+    session.dirty = true;
+}
+
+pub fn inbox_clear() {
+    let mut session = lock();
+    session.model.inbox.clear();
+    session.dirty = true;
+}
+
+pub fn inbox_unread_items() -> Vec<(String, String, String)> {
+    lock()
+        .model
+        .inbox
+        .iter()
+        .filter(|item| !item.read)
+        .map(|item| (item.tile_name.clone(), item.title.clone(), item.body.clone()))
+        .collect()
 }
 
 pub fn bump_zoom(app: &AppHandle, id: &str, delta: f64) -> Option<f64> {

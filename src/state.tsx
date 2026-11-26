@@ -6,8 +6,8 @@ import { findCatalog } from "./lib/catalog.ts";
 import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } from "./lib/logic.ts";
 import type { AddTileInput, ProxyInput, ProxyTest, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
 
-export type SettingsTab = "general" | "notifications" | "appearance" | "plan" | "about";
-export type OverlayName = "catalog" | "settings" | "swap" | "network";
+export type SettingsTab = "general" | "notifications" | "appearance" | "ai" | "plan" | "about";
+export type OverlayName = "catalog" | "settings" | "swap" | "network" | "inbox";
 
 type MenuState = { tileId: string; x: number; y: number };
 
@@ -28,6 +28,18 @@ type Store = {
   quietNow: boolean;
   openCatalog: () => void;
   openSettings: (tab?: SettingsTab) => void;
+  openInbox: () => void;
+  openInboxItem: (item: import("./lib/types.ts").InboxItem) => void;
+  inboxMark: (id: string | null, read: boolean) => Promise<void>;
+  inboxClear: () => Promise<void>;
+  assistant: boolean;
+  setAssistant: (open: boolean) => Promise<void>;
+  retryTile: (id: string, mode?: string) => Promise<void>;
+  assistantRun: (task: string, tileId?: string | null, context?: string | null) => Promise<string>;
+  pageText: (id: string) => Promise<string>;
+  pageInsert: (id: string, text: string) => Promise<void>;
+  setAiKey: (key: string) => Promise<void>;
+  flash: (message: string) => void;
   closeOverlay: () => void;
   openMenu: (tileId: string, x: number, y: number) => void;
   closeMenu: () => void;
@@ -78,6 +90,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayName | null>(null);
+  const [assistant, setAssistantOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [swapId, setSwapId] = useState<string | null>(null);
@@ -207,6 +220,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openCatalog: () => {
         setMenu(null);
         setOverlay("catalog");
+      },
+      assistant,
+      flash: (message: string) => setNotice(message),
+      openInbox: () => {
+        setOverlay("inbox");
+      },
+      openInboxItem: (item) => {
+        void (async () => {
+          apply(await backend.inboxMark(item.id, true));
+          apply(await backend.focusTile(item.tileId));
+        })();
+        setOverlay(null);
+      },
+      inboxMark: async (id, read) => {
+        apply(await backend.inboxMark(id, read));
+      },
+      inboxClear: async () => {
+        apply(await backend.inboxClear());
+      },
+      setAssistant: async (open) => {
+        setAssistantOpen(open);
+        apply(await backend.setAssistant(open));
+      },
+      retryTile: async (id, mode) => {
+        apply(await backend.retryTile(id, mode));
+      },
+      assistantRun: (task, tileId, context) => backend.assistantRun(task, tileId, context),
+      pageText: (id) => backend.pageText(id),
+      pageInsert: async (id, text) => {
+        await backend.pageInsert(id, text);
+        setNotice(t("inserted"));
+      },
+      setAiKey: async (key) => {
+        apply(await backend.setAiKey(key));
       },
       openSettings: (tab = "general") => {
         setMenu(null);
@@ -351,7 +398,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       restartTile: async (id) => apply(await backend.restartTile(id)),
       openExternal: async (url) => backend.openExternal(url),
     };
-  }, [clock, error, lang, menu, networkId, notice, overlay, ready, settingsTab, snap, swapId, t]);
+  }, [assistant, clock, error, lang, menu, networkId, notice, overlay, ready, settingsTab, snap, swapId, t]);
 
   useEffect(() => {
     void backend.setLanguage(lang).catch(() => {});

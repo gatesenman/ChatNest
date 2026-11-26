@@ -181,6 +181,12 @@ pub struct Settings {
     /// Zoom a tile out a little when the site's layout is wider than the pane.
     #[serde(default = "default_true")]
     pub fit_width: bool,
+    #[serde(default)]
+    pub ai_enabled: bool,
+    #[serde(default)]
+    pub ai_base_url: String,
+    #[serde(default = "default_ai_model")]
+    pub ai_model: String,
 }
 
 fn default_sleep() -> u32 {
@@ -194,6 +200,9 @@ fn default_quiet_start() -> String {
 }
 fn default_quiet_end() -> String {
     "08:00".into()
+}
+fn default_ai_model() -> String {
+    "deepseek-chat".into()
 }
 
 impl Default for Settings {
@@ -211,8 +220,27 @@ impl Default for Settings {
             quiet_weekends: true,
             notify_sound: true,
             fit_width: true,
+            ai_enabled: false,
+            ai_base_url: String::new(),
+            ai_model: default_ai_model(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxItem {
+    pub id: String,
+    pub tile_id: String,
+    pub tile_name: String,
+    pub color: String,
+    pub icon: String,
+    pub catalog_id: String,
+    pub title: String,
+    pub body: String,
+    pub at: i64,
+    pub read: bool,
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -245,6 +273,8 @@ pub struct Model {
     pub license: License,
     #[serde(default)]
     pub trial_started_at: i64,
+    #[serde(default)]
+    pub inbox: Vec<InboxItem>,
 }
 
 fn default_theme() -> String {
@@ -260,6 +290,7 @@ impl Model {
             settings: Settings::default(),
             license: License::default(),
             trial_started_at: now,
+            inbox: Vec::new(),
         }
     }
 }
@@ -283,6 +314,16 @@ pub struct Snapshot {
     pub shot: Option<String>,
     pub basic_limit: usize,
     pub autostart_error: Option<String>,
+    #[serde(default)]
+    pub inbox: Vec<InboxItem>,
+    #[serde(default)]
+    pub inbox_unread: u32,
+    #[serde(default)]
+    pub ai_has_key: bool,
+    #[serde(default)]
+    pub assistant_open: bool,
+    #[serde(default)]
+    pub route_note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

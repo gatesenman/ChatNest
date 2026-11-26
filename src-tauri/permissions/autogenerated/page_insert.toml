@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-insert"
+description = "Enables the page_insert command without any pre-configured scope."
+commands.allow = ["page_insert"]
+
+[[permission]]
+identifier = "deny-page-insert"
+description = "Denies the page_insert command without any pre-configured scope."
+commands.deny = ["page_insert"]
