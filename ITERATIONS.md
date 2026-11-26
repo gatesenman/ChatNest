@@ -192,3 +192,62 @@ Sarah's 22:09 screenshots (described by the parent; private attachment files wer
 - Some catalog card titles still wrap awkwardly (`谷歌云端硬盘`, `Google AI…`, `NotebookLM`).
 - AI needs a key the user can paste in Settings; there is no bundled backend.
 - The installer is unsigned. Direct `api.ipify.org` often hits `ERR_CONNECTION_RESET` (the exit-IP check still passes through the system proxy).
+
+### Round 4 — 0.4.6: shrink the oversized「其他」group
+
+「其他」was 1,743 of 2,500. The classifier gained two standard groups, **搜索** and **软件工具**, plus a much larger domain map (Google/Bing/Baidu/Yahoo/Yandex regionals, Azure, QQ, WordPress, vendor home pages, `.edu`/`.gov`). Only rows already in「其他」were retagged, so curated chat/mail/selling assignments were not demoted. After this and rounds 5's pruning: **2,411** apps (still above 2,000).
+
+| group | before | after |
+| --- | --- | --- |
+| other | 1743 | 1247 |
+| search (new) | 0 | 30 |
+| tools (new) | 0 | 70 |
+| education | 21 | 92 |
+| news | 39 | 122 |
+| dev | 42 | 84 |
+| selling | 138 | 153 |
+| mail | 49 | 66 |
+
+Remaining「其他」are mostly generic company sites that do not fit a chat-aggregator category. Evidence: `046/shot-catalog.png` (chips show 搜索 30, 软件工具 70, 其他 1247, 全部 2411).
+
+### Round 5 — 0.4.6: lookalike / junk / infra leftovers
+
+Removed 89 entries, including `chatgpt.site`, `chatgpt-team.site`, Adobe DTM / app-analytics / vk-analytics, CDN hostnames (steamstatic, yastatic, nflxso, ttvnw, nflxvideo, live-video, byteoversea, …), connectivity probes (msftconnecttest, msftncsi, icanhazip), Azure Front Door / azurewebsites, `example.com`, `forms.gle`, `hcaptcha`, `clarity.ms`, and other tracker or dead endpoints. Official ChatGPT/Claude/PayPal tiles were kept. `dns-shop.ru` (a real shop) was not treated as infra.
+
+### Round 6 — 0.4.6: add-dialog typography
+
+Catalog cards went from `minmax(148px)` to `minmax(176px)`. `.card-name` now uses `word-break: normal; overflow-wrap: break-word` instead of `word-break: break-word`, so English no longer splits mid-word (`NotebookLM`, `Google AI Studio`). Chinese titles wrap at a sensible point (`谷歌云端硬盘`), and `任意网站` fits on one line. `046/shot-catalog.png`.
+
+### Round 7 — 0.4.6: notification pass-through proven on Windows
+
+The JS Notification shim is now also on Windows (the WebView2 hook remains for notifications raised only inside a service worker). `incoming` dedupes the same title/body within 2 s. Selftest results on her PC:
+
+- PASS `notify-page` — `page|…|ChatNest test|shown front=false` (inbox received it)
+- PASS `notify-badge` — sidebar unread=1, taskbar overlay=4
+- PASS `notify-click-page` — toast click focused the tile and ran the page `onclick`
+- PASS `notify-sw` — page-side `showNotification`
+- PASS `notify-muted` — `blocked` while muted
+- FAIL `notify-click-sw` — nid exists, SW `notificationclick` title did not flip
+- FAIL `notify-push` — `showNotification` raised *inside* the worker still does not reach `recent()`
+- FAIL `toast-history` — `shown=3 clicked=2` but the Windows Action Center count stayed at 11
+
+Page notifications, the inbox, the badge, mute, and click-to-focus are proven. Worker-internal push and Action Center history are still open.
+
+### Round 8 — 0.4.6: selftest score and the WeChat shot
+
+Selftest went from **40/48** (0.4.5) to **45/48**. `shot_point` now sleeps *before* writing the log line that triggers `go.ps1` PrintWindow, and the WeChat step focuses the tile first. `046/shot-wechat.png` is the real `wx.qq.com` QR page (“使用手机微信扫码登录”), not a leftover example.com buffer. Selftest still uses a throwaway `CHATNEST_STATE` profile; `run.ps1` now clears `CHATNEST_*` env vars before relaunching her instance. After 0.4.6 her sidebar still has only Shopee Seller and 微信网页版 (state hash unchanged: `E72B535E…`).
+
+### Round 9 — 0.4.6: parked-pane fit zoom
+
+A hidden 1×1 tile was reporting `have≈2` CSS px and could shrink the real pane when shown again (`overflow host=chromewebdata need=95 have=2` in earlier logs). `fit::report` now ignores viewports narrower than 80 CSS px. Pane-fill, fit-wide, and overlay-scrollbar steps still pass at 150% DPI.
+
+### Round 10 — 0.4.6 final Windows pass
+
+Installed and left running: pid 83036, v0.4.6, started 23:13:07 (Asia/Shanghai). Installer `C:\Users\Administrator\GrokBot-Apps\ChatNest\ChatNest_0.4.6_x64-setup.exe` (4,913,367 bytes, sha256 `58c6fead902050708018ee14142f511ae5e6d352dd43de8069db95089650c186`). Selftest 45/48 in 114 s. Her two tiles and profile folders were not replaced. Evidence `/workspace/chatnest/win-test-04x/046/`.
+
+### Still open after 0.4.6
+
+- 其他 is still 1,247 of 2,411 — mostly generic company sites.
+- Service-worker-internal `showNotification` and SW click, plus Windows Action Center history, are not proven.
+- Direct `api.ipify.org` often hits `ERR_CONNECTION_RESET` (exit-IP still passes via the system proxy).
+- The installer is unsigned. AI still needs a key in Settings if she wants model-backed digests.
