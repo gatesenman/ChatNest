@@ -160,3 +160,35 @@ The evidence was Sarah's screenshot: Shopee Seller had a thick grey vertical bar
 - **Harness:** 0.4.1's run was minimized by something outside the app mid-test (outer size 237×39). The selftest now restores the window, counts the event (`external-minimize`) and ignores overflow reports from viewports under 320 px.
 - **Result:** 0.4.2 passed all 38 steps on her PC. Her tiles are unchanged (Shopee Seller, 微信网页版), and 0.4.2 was relaunched for her at 21:47.
 - **Seen in `042/shot-catalog.png` (next round):** group chips wrap one character per line ("电商与客服" stacked), the chip row still shows a classic thin scrollbar with arrows, and "其他" holds 1,743 of 2,500 entries.
+
+### Round 2 — 0.4.3: notification pass-through (built on the box; first run on her PC was with 0.4.4/0.4.5)
+
+WebView2 `NotificationReceived` (ICoreWebView2_24) on Windows, with the JS Notification shim kept for other platforms. Incoming notices are recorded, a native WinRT toast shows the tile name and icon, a click focuses that tile or its pop-out, and the taskbar overlay plus a tray dot follow the unread count. Mute, pause, and quiet hours still gate the toast. The 0.4.3 installer was built on the box (sha256 `7d3b516508daba9cc03f26da00a74f5b9b8bb94196cd89062f39e62510bbd6a4`) but a large CopyFromBox failed, so it was never installed alone.
+
+On 0.4.4 and 0.4.5 the hook registers (`notify hook NotificationReceived ok`) and `toast-icon` / title-bus `badge` pass, but the eight `notify-page` / `notify-sw` / `notify-push` / click / muted / toast-history steps still fail: `fire()` runs on the test page and `recent()` never records `webview2|…|ChatNest test|shown`. Page-origin notifications are therefore not yet proven on this PC. The inbox UI for this work landed in 0.4.4.
+
+### Round 3 — 0.4.4 + 0.4.5: Lucide chrome, message center, AI, catalog/sidebar styles, and WeChat ERR_FAILED
+
+Sarah's 22:09 screenshots (described by the parent; private attachment files were not opened): WeChat web `ERR_FAILED`; thin, uneven pause/settings icons in a tall empty dock column; category chips so narrow that Chinese labels wrapped one character per line, "其他 1743" clipped to "174:", and a chunky native horizontal scrollbar under the chips; awkward mixed-language card titles.
+
+**0.4.4** (installed 22:38 UTC+8, evidence `/workspace/chatnest/win-test-04x/044/`, sha256 `02a274eabe14fb7adb49513c66846e7774eae8bf350d636012aad4331a5be938`):
+
+- Chrome icons (sidebar add, inbox, assistant, pause, settings, dialog close, etc.) are Lucide (`ICON_SIZE` 20, stroke 1.75). Official app brand logos are unchanged.
+- Unified inbox: one list of notices from every tile (app, title, body, time); click focuses the tile or pop-out; sidebar badge; mark read / clear; mute and quiet hours still apply; persisted in `state.json` (cap 300).
+- AI, default off: Settings → AI for an OpenAI-compatible base URL (placeholder `https://api.deepseek.com/v1`), model (`deepseek-chat`), and API key stored in Windows Credential Manager (`vault` account `proxy:ai`), not in `state.json`. Message-center digest and a 360 px page-side assistant (summarize / translate / draft, copy or insert) work against that endpoint. With no key, a local extractive digest still runs so the rest of the release is usable.
+- Catalog chips wrap as single-line pills; counts are not clipped (`其他 1743` is fully visible); no native chip scrollbar. Dock icons sit on a 40 px grid with a separator. Card names clamp to two lines. `shot-catalog.png` and `shot-dock.png` in `044/` show this.
+- WeChat diagnosis (her PC, Clash system proxy `127.0.0.1:7897`): direct `wx.qq.com` and `web.weixin.qq.com` return HTTP 200; explicit proxy to 7897 often 502s then eventually 200; WebView2 with system proxy finished in milliseconds with `ERR_FAILED` on 0.4.2, and on 0.4.4 a launch could hang for minutes with no `Finished`. Auto-retry on `ERR_*` plus a Chrome UA (no `Edg/`) and a "用直连重试" button landed here. Selftest `wechat-load` still failed in 0.4.4 because an in-flight Shopee navigation swallowed the jump to `wx.qq.com` (metrics stayed on `accounts.shopee.sg`). Her tiles and `lastError=ERR_FAILED` were left as they were.
+
+**0.4.5** (installed 22:53 UTC+8, evidence `/workspace/chatnest/win-test-04x/045/`, sha256 `da6b8ec72c1bdc1d4ea55ae79c548644d20e42580b45654245c6135722001fa9`, left running as pid 100236):
+
+- If a system-proxy navigation does not finish in 8 seconds, the tile is rebuilt once with a temporary `--no-proxy-server` override (not written to `state.json`). Parked background tiles stay "shown" at 1×1 off the parent so the document is not frozen (needed for notifications). Selftest navigation now focuses the tile, `window.stop()`s an in-flight load, and logs the result.
+- Selftest: **40/48 passed**. `wechat-load` passed: `host=wx.qq.com` title=`微信网页版`, `err=None`. The eight notify steps still fail, as in Round 2.
+- Her real 微信网页版 tile: after the 8 s timeout the log shows `retry direct`, then `probe … "ok … title=微信网页版 text=使用手机微信扫码登录 …"`. `lastError` is empty. Shopee Seller is unchanged (`proxy=system`, no error). Tile ids are the same. `state.json` hash is now `E72B535E2EE7297EBCBEEEA305EBF1F0865A5D88C6C445E0FA20F46741466E32` (new `inbox` / AI settings fields plus the cleared WeChat error; the two tiles were not replaced). Foreign pid 83532 was left alone.
+
+### Still open after 0.4.5
+
+- Page-notification selftests fail, so 消息穿透 from a real site is not yet proven on this PC.
+- "其他" still has 1,743 of 2,500 apps; lookalike/junk cleanup and PM rounds 4–10 are not done.
+- Some catalog card titles still wrap awkwardly (`谷歌云端硬盘`, `Google AI…`, `NotebookLM`).
+- AI needs a key the user can paste in Settings; there is no bundled backend.
+- The installer is unsigned. Direct `api.ipify.org` often hits `ERR_CONNECTION_RESET` (the exit-IP check still passes through the system proxy).
