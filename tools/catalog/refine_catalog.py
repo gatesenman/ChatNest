@@ -316,7 +316,8 @@ def main() -> int:
                    "leboncoin", "allegro", "trendyol", "coupang", "etsy", "booking", "idealista", "craigslist"}
 
     # hand-checked: same stem, different organisation (Copernicus Publications vs EU Copernicus programme)
-    DISTINCT_ORGS = {"copernicus.org", "nature.org", "wb.gov.in", "bt.co", "eu.com", "shkola.in.ua"}
+    DISTINCT_ORGS = {"copernicus.org", "nature.org", "wb.gov.in", "bt.co", "eu.com", "shkola.in.ua",
+                     "topstepx.com", "gitea.dev", "plusgrade.com", "lightning.com", "wb.ru"}
 
     def label_of(e: dict) -> str:
         return NM.stem_of(host_of(e)).replace("-", "")
@@ -345,6 +346,12 @@ def main() -> int:
         a, b = ahash(e["id"]), ahash(k["id"])
         return a is not None and b is not None and bin(a ^ b).count("1") <= 12
 
+    def name_in_host(e: dict, k: dict) -> bool:
+        # gmail.com -> Gmail, onedrive.com -> OneDrive, chinamobile.com -> China Mobile (not topstepx.com -> X)
+        cur, other = (k, e) if k.get("curated") else (e, k)
+        n, lab = norm(cur.get("name", "")), label_of(other)
+        return len(n) >= 4 and len(lab) >= 4 and (n == lab or n in lab and len(n) * 2 >= len(lab) or lab in n and len(lab) * 2 >= len(n))
+
     merge_kind: Counter = Counter()
     merged_log: list = []
 
@@ -364,7 +371,7 @@ def main() -> int:
         if label_of(e) == label_of(k) and same_icon(e, k):
             merge_kind["same-brand-label+icon"] += 1  # google.de / google.com; not copernicus.org / copernicus.eu
             return True
-        if ((k.get("curated") and not qa) or (e.get("curated") and not qb)) and same_icon(e, k):
+        if ((k.get("curated") and not qa) or (e.get("curated") and not qb)) and (same_icon(e, k) or name_in_host(e, k)):
             merge_kind["curated-name"] += 1  # gmail.com -> Gmail; a same-stem different-logo site (copernicus.org) is another org
             merged_log.append((e["id"], host_of(e), k["id"], host_of(k)))
             return True

@@ -401,3 +401,15 @@ expediapartnercentral.com|Expedia Partner Central|Expedia 合作伙伴中心
 azcentral.com|azcentral|azcentral
 vhlcentral.com|VHL Central|VHL Central
 siteground.us|SiteGround|SiteGround
+wb.ru|Wildberries|Wildberries
+wildberries.ru|Wildberries|Wildberries
+wb.gov.in|West Bengal Government|西孟加拉邦政府
+copernicus.org|Copernicus Publications|哥白尼出版社
+copernicus.eu|Copernicus|哥白尼计划
+eu.org|EU.org|EU.org
+in.gov|IN.gov|印第安纳州政府
+plusgrade.com|Plusgrade|Plusgrade
+topstepx.com|TopstepX|TopstepX
+gitea.dev|Gitea|Gitea
+riotvpn.eu|Riot VPN|Riot VPN
+bt.co|BT|BT
