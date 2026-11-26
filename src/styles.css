@@ -526,3 +526,17 @@ p { margin: 0; }
 @media (max-width: 520px) { .dialog.network .mode-list { grid-template-columns: 1fr; } }
 
 .tile.popped::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-radius: 2px; border: 1.5px solid currentColor; opacity: .85; }
+
+/* 0.4.1: slim themed scrollbars in the shell (pages get WebView2's Fluent overlay bars). */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text, #888) 28%, transparent) transparent; }
+*:hover { scrollbar-color: color-mix(in srgb, var(--text, #888) 45%, transparent) transparent; }
+
+/* Touch and pen: no double-tap zoom delay, no accidental text selection on taps,
+   and bigger targets when the primary pointer is coarse. */
+button, .card, .chips button, .tile, .dock-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) {
+  .dialog button, .dialog input, .dialog select { min-height: 40px; }
+  .chips button { min-height: 36px; padding-inline: 14px; }
+  .icon-x { min-width: 40px; min-height: 40px; }
+}
+.dialog.guard { max-width: 420px; }

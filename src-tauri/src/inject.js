@@ -130,6 +130,35 @@
     if (found != null) send({ kind: "dom", count: found });
   }
 
+  // Fit-to-width: tell the host when the document is wider than the pane so it can
+  // zoom out a little instead of leaving a horizontal scrollbar (fixed min-width sites).
+  if (window.top === window) {
+    let lastNeed = 0;
+    let lastHost = "";
+    const measure = () => {
+      const root = document.documentElement;
+      if (!root || !document.body) return;
+      if (location.host !== lastHost) {
+        lastHost = location.host;
+        lastNeed = 0;
+        send({ kind: "page", host: location.host });
+      }
+      const rootX = getComputedStyle(root).overflowX;
+      const bodyX = getComputedStyle(document.body).overflowX;
+      if (rootX === "hidden" || rootX === "clip" || bodyX === "hidden" || bodyX === "clip") return;
+      const need = root.scrollWidth;
+      const have = root.clientWidth;
+      if (need - have > 8 && need !== lastNeed) {
+        lastNeed = need;
+        send({ kind: "overflow", host: location.host, need, have });
+      }
+    };
+    window.__chatnestMeasure = measure;
+    window.addEventListener("resize", () => setTimeout(measure, 250));
+    window.addEventListener("load", () => setTimeout(measure, 400));
+    setInterval(measure, 2000);
+  }
+
   setInterval(() => {
     rememberTitle();
     try {

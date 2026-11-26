@@ -46,10 +46,17 @@ struct Report {
     body: Option<String>,
     key: Option<String>,
     count: Option<u32>,
+    #[serde(default)]
+    need: Option<u32>,
+    #[serde(default)]
+    have: Option<u32>,
+    #[serde(default)]
+    host: Option<String>,
 }
 
 pub enum ReportEffect {
     None,
+    Refit(String),
     FocusIndex(usize),
     ZoomBy { id: String, delta: f64 },
     ZoomSet { id: String, zoom: f64 },
@@ -928,6 +935,25 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
             }
             ReportEffect::None
         }
+        "overflow" => {
+            drop(session);
+            let (Some(need), Some(host)) = (report.need, report.host) else {
+                return ReportEffect::None;
+            };
+            crate::diag::line(&format!("overflow {} host={host} need={need} have={:?}", report.id, report.have));
+            if crate::fit::report(&report.id, &host, need, report.have.unwrap_or(0)) {
+                return ReportEffect::Refit(report.id);
+            }
+            ReportEffect::None
+        }
+        "page" => {
+            drop(session);
+            if let Some(host) = report.host {
+                crate::fit::page_host(&report.id, &host);
+                return ReportEffect::Refit(report.id);
+            }
+            ReportEffect::None
+        }
         "hotkey" => {
             let key = report.key.unwrap_or_default();
             let id = report.id.clone();
@@ -946,6 +972,14 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
         }
         _ => ReportEffect::None,
     }
+}
+
+pub fn tile_zoom(id: &str) -> Option<f64> {
+    lock().model.tiles.iter().find(|tile| tile.id == id).map(|tile| tile.zoom)
+}
+
+pub fn fit_width_enabled() -> bool {
+    lock().model.settings.fit_width
 }
 
 pub fn bump_zoom(app: &AppHandle, id: &str, delta: f64) -> Option<f64> {

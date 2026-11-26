@@ -139,6 +139,22 @@ fn execute(app: &AppHandle) -> i32 {
     let fill = wait_fill(app, Duration::from_secs(3));
     steps.push(Step { name: "visible-after", ok: fill.ok, detail: fill.detail });
 
+    let errors = eval_text(app, "return JSON.stringify(window.__chatnestUiErrors||[]) + (document.querySelector('.tile.add') ? ' shell=ok' : ' shell=gone');");
+    steps.push(Step { name: "ui-errors", ok: errors.starts_with("[]") && errors.contains("shell=ok"), detail: errors });
+
+    match add(app, "Wide", "https://example.com/") {
+        Ok(wide) => {
+            for step in crate::selftest_page::run(app, &wide) {
+                steps.push(step);
+            }
+            crate::tiles::close(app, &wide);
+            crate::fit::forget(&wide);
+            let _ = crate::session::remove_tile(app, &wide);
+            let _ = show_tile(app, &second);
+        }
+        Err(error) => steps.push(fail("fit-wide", &error)),
+    }
+
     for step in exercise_windows(app, &first, &second) {
         steps.push(step);
     }

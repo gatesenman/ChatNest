@@ -53,6 +53,7 @@ export function SettingsDialog() {
                 checked={draft.closeToTray}
                 onChange={(value) => setDraft({ ...draft, closeToTray: value })}
               />
+              <Toggle label={t("fitWidth")} checked={draft.fitWidth ?? true} onChange={(value) => setDraft({ ...draft, fitWidth: value })} />
               <label className="field">
                 {t("sleepMinutes")}
                 <input

@@ -67,6 +67,7 @@ export type Settings = {
   quietEnd: string;
   quietWeekends: boolean;
   notifySound: boolean;
+  fitWidth: boolean;
 };
 
 export type License = {

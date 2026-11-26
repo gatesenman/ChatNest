@@ -1,9 +1,11 @@
 pub mod diag;
 mod favicon;
+mod fit;
 mod logic;
 mod model;
 mod proxy;
 mod selftest;
+mod selftest_page;
 mod selftest_proxy;
 mod session;
 mod tiles;
@@ -375,6 +377,10 @@ async fn update_settings(app: tauri::AppHandle, settings: Settings) -> Result<Sn
         session::update_settings(&app, settings)?;
         apply_autostart(&app);
         tiles::sync(&app)?;
+        for tile in session::briefs(&app) {
+            fit::invalidate(&tile.id);
+            fit::apply(&app, &tile.id);
+        }
         Ok(session::publish(&app))
     })
     .await

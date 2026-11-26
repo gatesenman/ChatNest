@@ -30,6 +30,7 @@ export function defaultSettings(): Settings {
     quietEnd: "08:00",
     quietWeekends: true,
     notifySound: true,
+    fitWidth: true,
   };
 }
 

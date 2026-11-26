@@ -31,6 +31,7 @@ const settings: Settings = {
   quietEnd: "08:00",
   quietWeekends: true,
   notifySound: true,
+  fitWidth: true,
 };
 
 function tile(partial: Partial<Tile>): Tile {

@@ -39,6 +39,7 @@ use tauri::{
     target_os = "openbsd"
 )))]
 use tauri::webview::WebviewBuilder;
+use tauri::webview::ScrollBarStyle;
 use url::Url;
 
 use crate::logic::profile_bytes;
@@ -276,6 +277,7 @@ fn ensure_child(
         .disable_drag_drop_handler()
         .enable_clipboard_access()
         .zoom_hotkeys_enabled(false)
+        .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))
         .on_document_title_changed(move |_webview, title| {
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
@@ -287,7 +289,11 @@ fn ensure_child(
                 payload.url()
             ));
             if payload.event() == PageLoadEvent::Finished {
-                let _ = webview.set_zoom(zoom);
+                let _ = zoom;
+                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
+                crate::fit::invalidate(&id_page);
+                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
+                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
                 note_finished(&app_page, &id_page, payload.url());
             }
         })
@@ -347,6 +353,7 @@ fn ensure_satellite(
         .disable_drag_drop_handler()
         .enable_clipboard_access()
         .zoom_hotkeys_enabled(false)
+        .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))
         .on_document_title_changed(move |_webview, title| {
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
@@ -358,7 +365,11 @@ fn ensure_satellite(
                 payload.url()
             ));
             if payload.event() == PageLoadEvent::Finished {
-                let _ = webview.set_zoom(zoom);
+                let _ = zoom;
+                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
+                crate::fit::invalidate(&id_page);
+                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
+                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
                 note_finished(&app_page, &id_page, payload.url());
             }
         })
@@ -417,6 +428,7 @@ fn open_popup<R: tauri::Runtime>(
         .inner_size(960.0, 720.0)
         .data_directory(directory.to_path_buf())
         .data_store_identifier(bytes)
+        .scroll_bar_style(bar_style())
         .disable_drag_drop_handler()
         .enable_clipboard_access();
     #[cfg(windows)]
@@ -469,6 +481,7 @@ pub fn hide_tiles(app: &AppHandle) {
 }
 
 pub fn close(app: &AppHandle, id: &str) {
+    crate::fit::invalidate(id);
     if let Some(window) = app.get_webview_window(&label(id)) {
         let _ = window.close();
         return;
@@ -516,10 +529,10 @@ pub fn rebuild(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn set_zoom(app: &AppHandle, id: &str, zoom: f64) -> Result<(), String> {
-    if let Some(webview) = app.get_webview(&label(id)) {
-        webview.set_zoom(zoom).map_err(|error| error.to_string())?;
-    }
+/// Zoom goes through fit::apply so a page wider than the pane is fitted, not scrolled.
+pub fn set_zoom(app: &AppHandle, id: &str, _zoom: f64) -> Result<(), String> {
+    crate::fit::invalidate(id);
+    crate::fit::apply(app, id);
     Ok(())
 }
 
@@ -628,6 +641,9 @@ fn place(app: &AppHandle, window: &tauri::Window, id: &str, show: bool) -> bool 
             let (position, size) = content_rect(&window);
             let _ = webview.set_bounds(Rect { position: position.into(), size: size.into() });
             let _ = webview.show();
+            // Off the UI thread: apply() takes the session lock.
+            let id = label_ui.trim_start_matches("tile-").to_string();
+            std::thread::spawn(move || crate::fit::apply(&app_ui, &id));
         });
         if posted.is_err() {
             let _ = webview.set_bounds(Rect { position: position.into(), size: size.into() });
@@ -803,16 +819,19 @@ fn apply_effect(app: &AppHandle, effect: ReportEffect) {
             }
         }
         ReportEffect::ZoomBy { id, delta } => {
-            if let Some(zoom) = session::bump_zoom(app, &id, delta) {
-                let _ = set_zoom(app, &id, zoom);
+            if session::bump_zoom(app, &id, delta).is_some() {
+                crate::fit::apply(app, &id);
                 let _ = session::publish(app);
             }
         }
         ReportEffect::ZoomSet { id, zoom } => {
-            if let Some(zoom) = session::assign_zoom(app, &id, zoom) {
-                let _ = set_zoom(app, &id, zoom);
+            if session::assign_zoom(app, &id, zoom).is_some() {
+                crate::fit::apply(app, &id);
                 let _ = session::publish(app);
             }
+        }
+        ReportEffect::Refit(id) => {
+            crate::fit::apply(app, &id);
         }
     }
 }
@@ -905,6 +924,7 @@ fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String
         .disable_drag_drop_handler()
         .enable_clipboard_access()
         .zoom_hotkeys_enabled(false)
+        .scroll_bar_style(bar_style())
         .devtools(cfg!(debug_assertions))
         .on_document_title_changed(move |_webview, title| {
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
@@ -912,7 +932,11 @@ fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String
         .on_page_load(move |webview, payload| {
             crate::diag::line(&format!("load {id_page} {:?} {}", payload.event(), payload.url()));
             if payload.event() == PageLoadEvent::Finished {
-                let _ = webview.set_zoom(zoom);
+                let _ = zoom;
+                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
+                crate::fit::invalidate(&id_page);
+                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
+                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
                 note_finished(&app_page, &id_page, payload.url());
             }
         })
@@ -934,6 +958,10 @@ fn watch_float(app: &AppHandle, id: &str, window: &tauri::WebviewWindow) {
     let app = app.clone();
     let id = id.to_string();
     window.on_window_event(move |event| {
+        if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
+            let (app, id) = (app.clone(), id.clone());
+            std::thread::spawn(move || crate::fit::apply(&app, &id));
+        }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if session::is_popped(&id) && !session::is_quitting(&app) {
                 api.prevent_close();
@@ -980,4 +1008,18 @@ pub fn float_label(id: &str) -> String {
 
 pub fn is_float_open(app: &AppHandle, id: &str) -> bool {
     app.get_webview_window(&label(id)).is_some() && session::is_popped(id)
+}
+
+/// Fluent overlay scrollbars (WebView2 125+): slim, auto-hiding, and they take no layout
+/// width, so `100vw` elements stop spilling a few pixels sideways. Every webview on a
+/// tile's profile (pane, pop-out, popups) must use the same value.
+fn bar_style() -> ScrollBarStyle {
+    #[cfg(windows)]
+    {
+        ScrollBarStyle::FluentOverlay
+    }
+    #[cfg(not(windows))]
+    {
+        ScrollBarStyle::Default
+    }
 }

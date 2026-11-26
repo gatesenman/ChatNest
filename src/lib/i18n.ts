@@ -180,6 +180,7 @@ const STR: Record<string, Record<Lang, string>> = {
   resumeEverything: { en: "Resume everything", "zh-CN": "全部恢复" },
   pauseEverything: { en: "Pause everything", "zh-CN": "全部暂停" },
   pauseHour: { en: "Pause for one hour", "zh-CN": "暂停一小时" },
+  fitWidth: { en: "Fit wide pages to the window (zoom out a little instead of a sideways scrollbar)", "zh-CN": "页面自动适应窗口宽度（略微缩小，避免横向滚动条）" },
   chime: { en: "Play a short chime", "zh-CN": "播放短提示音" },
   quietHours: { en: "Quiet hours", "zh-CN": "安静时段" },
   useQuiet: { en: "Use quiet hours", "zh-CN": "启用安静时段" },

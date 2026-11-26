@@ -27,12 +27,6 @@ export function Catalog() {
     snap?.tiles.forEach((tile) => map.set(tile.catalogId, (map.get(tile.catalogId) ?? 0) + 1));
     return map;
   }, [snap]);
-  if (!snap || store.overlay !== "catalog") return null;
-  const needle = query.trim().toLowerCase();
-  const items = CATALOG.filter((entry) => {
-    if (group !== "all" && entry.group !== group && !entry.custom) return false;
-    return matches(entry, needle);
-  });
   const groupCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const entry of CATALOG) {
@@ -42,6 +36,12 @@ export function Catalog() {
     map.set("all", CATALOG.filter((entry) => !entry.custom).length);
     return map;
   }, []);
+  if (!snap || store.overlay !== "catalog") return null;
+  const needle = query.trim().toLowerCase();
+  const items = CATALOG.filter((entry) => {
+    if (group !== "all" && entry.group !== group && !entry.custom) return false;
+    return matches(entry, needle);
+  });
   return (
     <div className="scrim" onMouseDown={store.closeOverlay}>
       <section className="dialog catalog" role="dialog" aria-labelledby="catalog-title" onMouseDown={(event) => event.stopPropagation()}>

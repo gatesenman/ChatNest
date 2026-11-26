@@ -175,6 +175,9 @@ pub struct Settings {
     pub quiet_weekends: bool,
     #[serde(default = "default_true")]
     pub notify_sound: bool,
+    /// Zoom a tile out a little when the site's layout is wider than the pane.
+    #[serde(default = "default_true")]
+    pub fit_width: bool,
 }
 
 fn default_sleep() -> u32 {
@@ -204,6 +207,7 @@ impl Default for Settings {
             quiet_end: "08:00".into(),
             quiet_weekends: true,
             notify_sound: true,
+            fit_width: true,
         }
     }
 }
