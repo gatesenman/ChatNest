@@ -27,20 +27,37 @@ pub fn label(id: &str) -> String {
 pub fn sync(app: &AppHandle) -> Result<(), String> {
     let mut briefs = session::briefs(app);
     briefs.sort_by_key(|tile| !tile.active);
+    let mut later = Vec::new();
     for tile in &briefs {
         // Keep every awake tile's webview. Closing it on blur reloads the page
         // and drops badges. Sleep and a removed tile are the only reasons to destroy one.
         if tile.enabled && !tile.sleeping {
-            ensure(app, &tile.id)?;
+            if tile.active {
+                ensure(app, &tile.id)?;
+            } else {
+                later.push(tile.id.clone());
+            }
         } else {
             close(app, &tile.id);
         }
     }
     layout(app);
+    if !later.is_empty() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for (index, id) in later.into_iter().enumerate() {
+                std::thread::sleep(std::time::Duration::from_millis(700 * (index as u64 + 1)));
+                crate::diag::line(&format!("stagger ensure {id}"));
+                let _ = ensure(&app, &id);
+                layout(&app);
+            }
+        });
+    }
     Ok(())
 }
 
 pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
+    crate::diag::line(&format!("focus {id}"));
     session::focus(app, id)?;
     ensure(app, id)?;
     present(app);
@@ -71,10 +88,10 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     if app.get_webview(&label(id)).is_some() {
         let _ = set_zoom(app, id, tile.zoom);
+        crate::diag::line(&format!("ensure {id} already open"));
         return Ok(());
     }
-    // Keep the new page off the shell until we know it is a real document.
-    session::hold(app, id);
+    crate::diag::line(&format!("ensure {id} create {}", tile.url));
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "The main window is not open.".to_string())?;
@@ -104,11 +121,12 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     match result {
         Ok(()) => {
-            arm_reveal(app.clone(), id.to_string());
+            crate::diag::line(&format!("ensure {id} created"));
+            layout(app);
             Ok(())
         }
         Err(error) => {
-            let _ = session::release_hold(app, id);
+            crate::diag::line(&format!("ensure {id} error {error}"));
             session::mark_error(app, id, error.clone());
             let _ = app.emit(
                 "tile-status",
@@ -155,6 +173,11 @@ fn ensure_child(
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
+            crate::diag::line(&format!(
+                "load {id_page} {:?} {}",
+                payload.event(),
+                payload.url()
+            ));
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.set_zoom(zoom);
                 note_finished(&app_page, &id_page, payload.url());
@@ -169,10 +192,7 @@ fn ensure_child(
         .add_child(builder, position, size)
         .map_err(|error| error.to_string())?;
     let _ = set_zoom(app, id, tile.zoom);
-    // add_child shows the HWND immediately. Park it before the first paint can cover the shell.
-    if let Some(webview) = app.get_webview(&label(id)) {
-        conceal(&webview);
-    }
+    crate::diag::line(&format!("ensure {id} child bounds set, not parked"));
     Ok(())
 }
 
@@ -224,6 +244,11 @@ fn ensure_satellite(
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
+            crate::diag::line(&format!(
+                "load {id_page} {:?} {}",
+                payload.event(),
+                payload.url()
+            ));
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.set_zoom(zoom);
                 note_finished(&app_page, &id_page, payload.url());
@@ -314,17 +339,14 @@ pub fn close(app: &AppHandle, id: &str) {
 }
 
 pub fn reload(app: &AppHandle, id: &str) {
+    crate::diag::line(&format!("reload {id}"));
     let _ = session::clear_error(app, id);
     if app.get_webview(&label(id)).is_none() {
         let _ = ensure(app, id);
-    } else {
-        session::hold(app, id);
-        if let Some(tile) = session::brief(app, id) {
-            if let (Some(webview), Ok(literal)) = (app.get_webview(&label(id)), serde_json::to_string(&tile.url)) {
-                let _ = webview.eval(format!("location.replace({literal})"));
-            }
+    } else if let Some(tile) = session::brief(app, id) {
+        if let (Some(webview), Ok(literal)) = (app.get_webview(&label(id)), serde_json::to_string(&tile.url)) {
+            let _ = webview.eval(format!("location.replace({literal})"));
         }
-        arm_reveal(app.clone(), id.to_string());
     }
     layout(app);
     let _ = session::publish(app);
@@ -349,7 +371,9 @@ pub fn layout(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let visible = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+    // Do not trust is_visible(): on Windows it stayed false while the shell was on screen,
+    // so the active page was parked off-screen forever. Hide only when we hid the shell.
+    let hidden = session::shell_hidden() || window.is_minimized().unwrap_or(false);
     let overlay = session::overlay_open(app);
     if overlay {
         // The tile webview keeps keyboard focus until we hand it back, so Esc never
@@ -360,9 +384,8 @@ pub fn layout(app: &AppHandle) {
     // Park every hidden tile first, then show the active one so it is the top child.
     for pass in [false, true] {
         for tile in &tiles {
-            let show = visible
+            let show = !hidden
                 && !overlay
-                && !session::is_held(app, &tile.id)
                 && tile.active
                 && tile.enabled
                 && !tile.sleeping
@@ -386,10 +409,12 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow, id: &str, show: bool) {
     if let Some(satellite) = app.get_webview_window(&label(id)) {
         if show {
             let (x, y, width, height) = pane_screen(window);
+            crate::diag::line(&format!("show-satellite {id} x={x} y={y} w={width} h={height}"));
             let _ = satellite.set_position(PhysicalPosition::new(x, y));
             let _ = satellite.set_size(PhysicalSize::new(width, height));
             let _ = satellite.show();
         } else {
+            crate::diag::line(&format!("park-satellite {id}"));
             let _ = satellite.set_position(PhysicalPosition::new(-8000, -8000));
             let _ = satellite.hide();
         }
@@ -400,12 +425,17 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow, id: &str, show: bool) {
     };
     if show {
         let (position, size) = content_logical(window);
+        crate::diag::line(&format!(
+            "show {id} x={} y={} w={} h={}",
+            position.x, position.y, size.width, size.height
+        ));
         let _ = webview.set_bounds(Rect {
             position: position.into(),
             size: size.into(),
         });
         let _ = webview.show();
     } else {
+        crate::diag::line(&format!("park {id}"));
         conceal(&webview);
     }
 }
@@ -466,6 +496,7 @@ fn note_finished(app: &AppHandle, id: &str, url: &Url) {
 }
 
 fn settle_probe(app: &AppHandle, id: &str, raw: String) {
+    crate::diag::line(&format!("probe {id} {raw}"));
     let held = session::release_hold(app, id);
     let changed = if let Some(code) = classify_probe(&raw) {
         session::mark_error(app, id, friendly_load_error(&code));
@@ -479,13 +510,18 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
     }
 }
 
-fn arm_reveal(app: AppHandle, id: String) {
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        if session::release_hold(&app, &id) {
-            layout(&app);
-        }
-    });
+pub fn watchdog(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        crate::diag::line("watchdog no main window");
+        return;
+    };
+    let hidden = session::shell_hidden() || window.is_minimized().unwrap_or(false);
+    let overlay = session::overlay_open(app);
+    let active = session::active_id().unwrap_or_default();
+    crate::diag::line(&format!("watchdog hidden={hidden} overlay={overlay} active={active}"));
+    if !hidden && !overlay {
+        layout(app);
+    }
 }
 
 fn content_logical(window: &tauri::WebviewWindow) -> (LogicalPosition<f64>, LogicalSize<f64>) {
@@ -515,6 +551,8 @@ fn pane_screen(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
 }
 
 pub fn present(app: &AppHandle) {
+    session::set_shell_hidden(false);
+    crate::diag::line("present shell");
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

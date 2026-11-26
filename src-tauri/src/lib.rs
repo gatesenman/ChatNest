@@ -1,3 +1,4 @@
+mod diag;
 mod favicon;
 #[cfg(windows)]
 mod hotkeys;
@@ -21,6 +22,8 @@ pub fn run() {
             Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            crate::diag::line("single-instance reveal");
+            session::set_shell_hidden(false);
             tiles::present(app);
             tiles::layout(app);
         }))
@@ -35,6 +38,7 @@ pub fn run() {
                 .get_webview_window("main")
                 .ok_or_else(|| anyhow_missing("main window"))?;
             if std::env::args().any(|arg| arg == "--autostart") && session::shot(app.handle()).is_none() {
+                session::set_shell_hidden(true);
                 let _ = window.hide();
             } else if session::shot(app.handle()).is_some() {
                 let _ = window.set_position(tauri::PhysicalPosition::new(0, 0));
@@ -47,7 +51,9 @@ pub fn run() {
                     let to_tray = session::close_to_tray(&handle) && !session::is_quitting(&handle);
                     if to_tray {
                         api.prevent_close();
-                        tiles::hide_tiles(&handle);
+                        crate::diag::line("close to tray");
+                        session::set_shell_hidden(true);
+                        tiles::layout(&handle);
                         let _ = watched.hide();
                     } else {
                         session::set_quitting(&handle, true);
@@ -70,6 +76,10 @@ pub fn run() {
                 std::thread::sleep(Duration::from_millis(600));
                 let _ = tiles::sync(&worker);
                 let _ = session::publish(&worker);
+                for _ in 0..20 {
+                    std::thread::sleep(Duration::from_secs(2));
+                    tiles::watchdog(&worker);
+                }
                 loop {
                     std::thread::sleep(Duration::from_secs(tick));
                     maintenance(&worker);

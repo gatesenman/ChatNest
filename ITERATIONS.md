@@ -108,6 +108,10 @@ A load that reports `ERR_…` stays on this card, with Try again and Open in bro
 
 ![Catalog](docs/iterations/12-catalog.png)
 
+## 0.2.2 — the page was left parked off-screen
+
+On Windows 11 at 150% the second WhatsApp’s WebView2 process was running, but its child window stayed at about (-11274, -11594), which is the -8000 logical park times the scale factor plus the window origin. The shell kept showing “正在打开 WhatsApp…”. Showing the tile had been waiting on a page-load probe. That probe does not have to arrive from a remote page, and `is_visible()` was not a safe signal either. The active tile is positioned on the pane as soon as it is created. A load error can still park it afterwards. A watchdog lays the active tile out again every two seconds for the first forty seconds and writes `%APPDATA%\app.chatnest.desktop\logs\chatnest.log`. Saved unread counts from 0.2.0 are cleared on launch so a sleeping tile does not keep a stale badge. Other awake tiles start a moment after the active one.
+
 Every catalog tile now uses a bundled full-color icon from that service (apple-touch icon, product PNG, or favicon), not a white glyph or a letter. Any website stores a copy of the site’s favicon when it is added, or a letter if the site has none.
 
 ### Still open

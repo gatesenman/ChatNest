@@ -26,6 +26,8 @@ pub struct Session {
     pub dirty: bool,
     pub quitting: bool,
     pub overlay: bool,
+    /// True only after we hid the shell to the tray. `is_visible()` is not reliable on Windows.
+    pub shell_hidden: bool,
     /// Tiles whose page is not allowed on screen yet (first load, or a retry).
     pub holding: HashSet<String>,
     pub shot: Option<String>,
@@ -76,6 +78,16 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
         }
     }
     let _ = enforce(&mut model, now_ms());
+    let mut cleared = 0u32;
+    for tile in &mut model.tiles {
+        if tile.unread != 0 || tile.title_unread != 0 || tile.dom_unread != 0 {
+            cleared += 1;
+        }
+        tile.unread = 0;
+        tile.title_unread = 0;
+        tile.dom_unread = 0;
+        tile.dom_unread_at = 0;
+    }
     let shot = std::env::var("CHATNEST_SHOT").ok();
     let _ = SESSION.set(Mutex::new(Session {
             model,
@@ -84,6 +96,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             dirty: true,
             quitting: false,
             overlay: false,
+            shell_hidden: false,
             holding: HashSet::new(),
             shot,
             autostart_error: None,
@@ -92,7 +105,24 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             last_notify: HashMap::new(),
         }));
     publish(app);
+    crate::diag::line(&format!(
+        "state loaded tiles={} cleared_unread={cleared} active={}",
+        lock().model.tiles.len(),
+        lock().model.active_id.clone().unwrap_or_default()
+    ));
     Ok(())
+}
+
+pub fn log_dir() -> Result<PathBuf, String> {
+    Ok(lock().root.join("logs"))
+}
+
+pub fn set_shell_hidden(hidden: bool) {
+    lock().shell_hidden = hidden;
+}
+
+pub fn shell_hidden() -> bool {
+    lock().shell_hidden
 }
 
 fn load_model(path: &Path) -> Model {
