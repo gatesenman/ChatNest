@@ -293,8 +293,13 @@ def main() -> int:
                 fam.setdefault(NM.key(NM.stem_of(host_of(e))), e)
         return fam
 
+    GENERIC_FAMILY = {"gov", "gob", "gouv", "govt", "nic", "moe", "mof", "moh", "mfa", "mod", "rt", "edu", "uni", "my", "web", "app", "online"}
+
     def adopt_family(e: dict, fam: dict[str, dict]) -> None:
         sib = fam.get(NM.key(NM.stem_of(host_of(e))))
+        h = host_of(e)
+        if NM.stem_of(h) in GENERIC_FAMILY or re.search(r"(^|\.)(gov|gob|gouv|govt|go|gc|mil|edu|ac)\.", h):
+            return  # gov.il is not GOV.UK, moe.gov.cn is not MoeVideo, nic.cz is not NIC.DO
         if e.get("ns") == "f" and sib is not None and sib is not e:
             e["name"], e["nameZh"], e["ns"] = sib["name"], sib.get("nameZh") or sib["name"], "b"
             for k in ("sub", "subZh"):

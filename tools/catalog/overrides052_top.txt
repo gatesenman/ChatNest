@@ -413,3 +413,22 @@ topstepx.com|TopstepX|TopstepX
 gitea.dev|Gitea|Gitea
 riotvpn.eu|Riot VPN|Riot VPN
 bt.co|BT|BT
+gov.il|Gov.il|以色列政府
+gob.pe|Gob.pe|秘鲁政府
+gov.uz|Gov.uz|乌兹别克斯坦政府
+rt.ru|Rostelecom|俄罗斯电信
+moe.gov.cn|Ministry of Education of China|教育部
+moe.gov.my|KPM Malaysia|马来西亚教育部
+moe.gov.om|Oman Ministry of Education|阿曼教育部
+moe.gov.eg|Egypt Ministry of Education|埃及教育部
+nic.uk|Nominet|Nominet
+nic.cz|CZ.NIC|CZ.NIC
+gov.br|GOV.BR|巴西政府
+gov.gr|Gov.gr|希腊政府
+gov.ie|Gov.ie|爱尔兰政府
+gov.pl|Gov.pl|波兰政府
+gosuslugi.ru|Gosuslugi|俄罗斯政务服务
+ca.gov|California|加利福尼亚州政府
+maricopa.gov|Maricopa County|马里科帕县政府
+chinatax.gov.cn|State Taxation Administration|国家税务总局
+mps.gov.cn|Ministry of Public Security|公安部
