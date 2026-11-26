@@ -81,8 +81,23 @@ fn metrics(app: &AppHandle, id: &str) -> serde_json::Value {
 }
 
 fn navigate(app: &AppHandle, id: &str, url: &str) {
-    if let (Some(webview), Ok(parsed)) = (app.get_webview(&crate::tiles::label(id)), url.parse()) {
-        let _ = webview.navigate(parsed);
+    let _ = crate::tiles::focus(app, id);
+    let parsed = match url.parse() {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            crate::diag::line(&format!("navigate {id} {url} parse {error}"));
+            return;
+        }
+    };
+    let Some(webview) = app.get_webview(&crate::tiles::label(id)) else {
+        crate::diag::line(&format!("navigate {id} {url} no-webview"));
+        return;
+    };
+    // Drop an in-flight load so it cannot overwrite this navigation.
+    let _ = tile_eval(app, id, "try { window.stop(); } catch (e) {} return 'ok';");
+    match webview.navigate(parsed) {
+        Ok(()) => crate::diag::line(&format!("navigate {id} {url} ok")),
+        Err(error) => crate::diag::line(&format!("navigate {id} {url} error {error}")),
     }
 }
 
@@ -221,6 +236,9 @@ fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
     let _ = crate::tiles::focus(app, id);
     navigate(app, id, &format!("http://127.0.0.1:{port}/notify"));
     let loaded = wait_title(app, id, "notify", Duration::from_secs(8));
+    // Ask for permission while the tile is visible; a hidden WebView2 prompt never completes.
+    let perm = tile_eval(app, id, "return Notification.requestPermission()");
+    std::thread::sleep(Duration::from_millis(400));
     // Put another tile in front so this one counts as "not looking at it".
     let _ = crate::tiles::focus(app, other);
     std::thread::sleep(Duration::from_millis(400));
@@ -229,7 +247,7 @@ fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
 
     let fired = tile_eval(app, id, "fire(); return 'fired';");
     let line = wait_recent(&format!("{source}{id}|ChatNest test|shown"), Duration::from_secs(6));
-    out.push(Step { name: "notify-page", ok: loaded && line.is_some(), detail: format!("loaded={loaded} {fired} {line:?} recent={:?}", crate::notify::recent()) });
+    out.push(Step { name: "notify-page", ok: loaded && line.is_some(), detail: format!("loaded={loaded} perm={perm} {fired} {line:?} recent={:?}", crate::notify::recent()) });
 
     let badge = unread(app, id);
     std::thread::sleep(Duration::from_millis(400));

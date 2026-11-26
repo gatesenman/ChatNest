@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 pub static NEEDS_LAYOUT: AtomicBool = AtomicBool::new(false);
 static TILE_OP: Mutex<()> = Mutex::new(());
@@ -297,19 +298,8 @@ fn ensure_child(
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
-            crate::diag::line(&format!(
-                "load {id_page} {:?} {}",
-                payload.event(),
-                payload.url()
-            ));
-            if payload.event() == PageLoadEvent::Finished {
-                let _ = zoom;
-                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
-                crate::fit::invalidate(&id_page);
-                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
-                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
-                note_finished(&app_page, &id_page, payload.url());
-            }
+            let _ = zoom;
+            handle_page_load(webview.app_handle(), &id_page, payload.event(), payload.url());
         })
         .on_download(move |webview, event| handle_download(&webview, event))
         .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, Some(args_popup.clone())))
@@ -375,19 +365,8 @@ fn ensure_satellite(
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
-            crate::diag::line(&format!(
-                "load {id_page} {:?} {}",
-                payload.event(),
-                payload.url()
-            ));
-            if payload.event() == PageLoadEvent::Finished {
-                let _ = zoom;
-                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
-                crate::fit::invalidate(&id_page);
-                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
-                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
-                note_finished(&app_page, &id_page, payload.url());
-            }
+            let _ = zoom;
+            handle_page_load(webview.app_handle(), &id_page, payload.event(), payload.url());
         })
         .on_download(|webview, event| handle_download(&webview, event))
         .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, None))
@@ -692,14 +671,10 @@ fn conceal(webview: &tauri::Webview) {
         position: LogicalPosition::new(-8000.0, -8000.0).into(),
         size: LogicalSize::new(1.0, 1.0).into(),
     };
-    // SetIsVisible is not enough on WebView2: the child HWND stays above the shell.
-    // Move it off the parent, hide it, then move it again in case hide() shows it.
+    // Park off the parent so the HWND cannot cover a dialog. Do not hide() —
+    // a hidden WebView2 document is frozen, and background notifications never arrive.
     let _ = webview.set_bounds(parked);
-    let _ = webview.hide();
-    let _ = webview.set_bounds(Rect {
-        position: LogicalPosition::new(-8000.0, -8000.0).into(),
-        size: LogicalSize::new(1.0, 1.0).into(),
-    });
+    let _ = webview.show();
 }
 
 const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";var href=String(location.href||"");var title=String(document.title||"");var info=" proto="+proto+" href="+href.slice(0,180)+" title="+title.slice(0,80)+" text="+text.replace(/\s+/g," ").slice(0,160);if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED"+info;var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var interstitial=!!node||/连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_|嗯… 无法访问|无法访问此页面/i.test(text);if(coded&&interstitial)return coded[0]+info;if(interstitial&&text.length<8000)return "ERR_FAILED"+info;if(text.length<2200&&/couldn.t sign you in|this browser or app may not be secure|browser is not supported|sign-in is not supported|不支持此浏览器|请使用浏览器打开/i.test(text))return "ERR_BLOCKED"+info;return "ok"+info;}catch(e){return "err:"+e;}})()"##;
@@ -728,6 +703,66 @@ pub fn retry_route(app: &AppHandle, id: &str, mode: Option<&str>) -> Result<(), 
     }
     crate::session::clear_error(app, id);
     rebuild(app, id)
+}
+
+
+fn handle_page_load(app: &AppHandle, id: &str, event: PageLoadEvent, url: &Url) {
+    crate::diag::line(&format!("load {id} {event:?} {url}"));
+    if event == PageLoadEvent::Started {
+        watch_load(app, id, url);
+        return;
+    }
+    if event == PageLoadEvent::Finished {
+        finish_load_watch(id);
+        crate::fit::page_host(id, url.host_str().unwrap_or(""));
+        crate::fit::invalidate(id);
+        let (app_fit, id_fit) = (app.clone(), id.to_string());
+        std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
+        note_finished(app, id, url);
+    }
+}
+
+static LOAD_GEN: std::sync::LazyLock<Mutex<std::collections::HashMap<String, u64>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// If a system-proxy navigation never finishes (Clash CONNECT hang / 502 loop),
+/// switch that tile to a one-shot direct route instead of waiting forever.
+fn watch_load(app: &AppHandle, id: &str, url: &Url) {
+    let gen = {
+        let mut map = LOAD_GEN.lock().unwrap_or_else(|poison| poison.into_inner());
+        let slot = map.entry(id.to_string()).or_insert(0);
+        *slot += 1;
+        *slot
+    };
+    let app = app.clone();
+    let id = id.to_string();
+    let url = url.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(8));
+        let current = LOAD_GEN
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get(&id)
+            .copied()
+            .unwrap_or(0);
+        if current != gen {
+            return;
+        }
+        if !crate::session::should_retry_direct(&id) {
+            return;
+        }
+        crate::diag::line(&format!("load {id} timeout {url} → retry direct"));
+        crate::session::set_route_override(&id, Some("direct"));
+        crate::session::note_route(&id, "系统代理长时间无响应，已改用直连。");
+        let _ = crate::tiles::rebuild(&app, &id);
+        let _ = crate::session::publish(&app);
+    });
+}
+
+fn finish_load_watch(id: &str) {
+    let mut map = LOAD_GEN.lock().unwrap_or_else(|poison| poison.into_inner());
+    let slot = map.entry(id.to_string()).or_insert(0);
+    *slot += 1;
 }
 
 fn note_finished(app: &AppHandle, id: &str, url: &Url) {
@@ -970,15 +1005,8 @@ fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
-            crate::diag::line(&format!("load {id_page} {:?} {}", payload.event(), payload.url()));
-            if payload.event() == PageLoadEvent::Finished {
-                let _ = zoom;
-                crate::fit::page_host(&id_page, payload.url().host_str().unwrap_or(""));
-                crate::fit::invalidate(&id_page);
-                let (app_fit, id_fit) = (webview.app_handle().clone(), id_page.clone());
-                std::thread::spawn(move || crate::fit::apply(&app_fit, &id_fit));
-                note_finished(&app_page, &id_page, payload.url());
-            }
+            let _ = zoom;
+            handle_page_load(webview.app_handle(), &id_page, payload.event(), payload.url());
         })
         .on_download(|webview, event| handle_download(&webview, event))
         .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, Some(args_popup.clone())))
