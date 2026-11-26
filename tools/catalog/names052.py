@@ -18,7 +18,7 @@ from opencc import OpenCC
 from classify2 import CHALLENGE
 
 T2S = OpenCC("t2s")
-SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz", "nic", "mil"}
+SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz", "nic", "mil", "in"}
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 HAN = re.compile(r"[\u3400-\u9fff]")
 STOP = {"of", "the", "and", "for", "de", "du", "des", "la", "le", "of", "&", "a", "an", "in", "on", "at", "für", "und", "y", "e", "del"}

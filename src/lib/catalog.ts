@@ -135,12 +135,7 @@ export function displayHint(entry: CatalogEntry, lang: string): string | undefin
   return entry.hint;
 }
 
-/** Card subtitle: a short localized descriptor, never a caveat or an English sentence in the Chinese UI. */
-export function cardSubtitle(entry: CatalogEntry, lang: string, groupLabel: (group: CatalogGroup) => string, customLabel: string): string {
-  if (entry.custom) return customLabel;
-  if (lang === "zh-CN") return entry.subZh ?? groupLabel(entry.group);
-  return entry.sub ?? groupLabel(entry.group);
-}
+export { cardSubtitle } from "./catalog-text.ts";
 
 export function matches(entry: CatalogEntry, needle: string): boolean {
   if (!needle) return true;

@@ -311,9 +311,12 @@ def main() -> int:
     # items never merge (nature.com vs nature.org). Regional marketplaces stay separate and get a country suffix.
     def norm(name: str) -> str:
         return re.sub(r"[\W_]", "", name.lower())  # keep every script (Cyrillic, Arabic, kana...)
-    REGIONAL_OK = {"amazon", "ebay", "shopee", "lazada", "mercadolibre", "mercadolivre", "olx", "rakuten", "zalando",
+    REGIONAL_OK = {"leroymerlin", "decathlon", "carrefour", "amazon", "ebay", "shopee", "lazada", "mercadolibre", "mercadolivre", "olx", "rakuten", "zalando",
                    "ikea", "walmart", "aliexpress", "temu", "shein", "jumia", "noon", "tokopedia", "flipkart", "vinted",
                    "leboncoin", "allegro", "trendyol", "coupang", "etsy", "booking", "idealista", "craigslist"}
+
+    # hand-checked: same stem, different organisation (Copernicus Publications vs EU Copernicus programme)
+    DISTINCT_ORGS = {"copernicus.org", "nature.org", "wb.gov.in", "bt.co", "eu.com", "shkola.in.ua"}
 
     def label_of(e: dict) -> str:
         return NM.stem_of(host_of(e)).replace("-", "")
@@ -321,27 +324,70 @@ def main() -> int:
     def qid_of(e: dict) -> str:
         return wd_of(host_of(e)).get("q", "")
 
+    from io import BytesIO
+    from PIL import Image
+    ahash_cache: dict[str, int | None] = {}
+
+    def ahash(eid: str) -> int | None:
+        if eid not in ahash_cache:
+            blob = blobs.get(eid)
+            try:
+                im = Image.open(BytesIO(blob)).convert("RGBA").resize((8, 8))
+                bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+                px = list(Image.alpha_composite(bg, im).convert("L").getdata())
+                avg = sum(px) / len(px)
+                ahash_cache[eid] = sum(1 << i for i, v in enumerate(px) if v > avg)
+            except Exception:  # noqa: BLE001
+                ahash_cache[eid] = None
+        return ahash_cache[eid]
+
+    def same_icon(e: dict, k: dict) -> bool:
+        a, b = ahash(e["id"]), ahash(k["id"])
+        return a is not None and b is not None and bin(a ^ b).count("1") <= 12
+
+    merge_kind: Counter = Counter()
+    merged_log: list = []
+
     def same_org(e: dict, k: dict) -> bool:
         if bc.apex(host_of(e)) == bc.apex(host_of(k)):
+            merge_kind["same-domain"] += 1
             return True
+        if host_of(e) in DISTINCT_ORGS or host_of(k) in DISTINCT_ORGS:
+            return False
+        if label_of(e) in REGIONAL_OK and label_of(e) == label_of(k):
+            return False  # separate regional stores (Amazon DE, OLX PL) stay, with a country suffix
         qa, qb = qid_of(e), qid_of(k)
         if qa and qb:
+            if qa == qb:
+                merge_kind["same-wikidata-item"] += 1
             return qa == qb
-        if label_of(e) == label_of(k):
-            return label_of(e) not in REGIONAL_OK
-        return bool((k.get("curated") and not qa) or (e.get("curated") and not qb))
+        if label_of(e) == label_of(k) and same_icon(e, k):
+            merge_kind["same-brand-label+icon"] += 1  # google.de / google.com; not copernicus.org / copernicus.eu
+            return True
+        if ((k.get("curated") and not qa) or (e.get("curated") and not qb)) and same_icon(e, k):
+            merge_kind["curated-name"] += 1  # gmail.com -> Gmail; a same-stem different-logo site (copernicus.org) is another org
+            merged_log.append((e["id"], host_of(e), k["id"], host_of(k)))
+            return True
+        return False
 
     keep.sort(key=lambda e: (0 if e.get("curated") else 1, e.get("rank") or 10**7))
     by_norm: dict[str, list[dict]] = {}
     deduped = []
 
+    seen_urls: dict[str, dict] = {}
+
     def admit(e: dict, reason: str) -> bool:
+        u = e["url"].lower().rstrip("/").replace("://www.", "://")
+        if u in seen_urls:
+            removed.append((e["id"], host_of(e), f"{reason}:{seen_urls[u]['id']}"))
+            return False
         n = norm(e["name"]) or e["id"]
         hit = next((k for k in by_norm.get(n, []) if same_org(e, k)), None)
         if hit:
             removed.append((e["id"], host_of(e), f"{reason}:{hit['id']}"))
             return False
         by_norm.setdefault(n, []).append(e)
+        seen_urls[u] = e
         return True
 
     for e in keep:
@@ -352,18 +398,32 @@ def main() -> int:
     by_name: dict[str, list[dict]] = {}
     for e in keep:
         by_name.setdefault(norm(e["name"]), []).append(e)
+    GENERIC_TLD = {"co", "io", "ai", "me", "tv", "gg", "cc", "ly", "fm", "to", "sh", "ws", "la", "so", "vc", "gl", "im", "ag",
+                   "sc", "su", "pw", "nu", "tk", "ml", "ga", "cf", "gq", "app", "dev"}
+    CC_ZH = {"DE": "德国", "UK": "英国", "GB": "英国", "JP": "日本", "FR": "法国", "IT": "意大利", "ES": "西班牙", "CA": "加拿大",
+             "AU": "澳大利亚", "BR": "巴西", "MX": "墨西哥", "IN": "印度", "SG": "新加坡", "MY": "马来西亚", "PH": "菲律宾",
+             "VN": "越南", "TH": "泰国", "ID": "印尼", "TW": "台湾", "HK": "香港", "KR": "韩国", "NL": "荷兰", "PL": "波兰",
+             "TR": "土耳其", "SA": "沙特", "AE": "阿联酋", "SE": "瑞典", "BE": "比利时", "AR": "阿根廷", "CL": "智利", "CO": "哥伦比亚",
+             "PE": "秘鲁", "RU": "俄罗斯", "UA": "乌克兰", "CZ": "捷克", "PT": "葡萄牙", "CH": "瑞士", "AT": "奥地利", "IE": "爱尔兰",
+             "ZA": "南非", "EG": "埃及", "NZ": "新西兰", "CN": "中国", "RO": "罗马尼亚", "HU": "匈牙利", "GR": "希腊", "DK": "丹麦",
+             "NO": "挪威", "FI": "芬兰", "LT": "立陶宛", "LU": "卢森堡", "SK": "斯洛伐克"}
     for group in by_name.values():
         if len(group) < 2:
             continue
-        for e in group:
+        group.sort(key=lambda e: e.get("rank") or 10**7)
+        for e in group[1:]:  # the best-ranked row keeps the plain brand name
             if e.get("curated"):
                 continue
             tld = host_of(e).rsplit(".", 1)[-1]
+            if tld in GENERIC_TLD:
+                continue
             cc = CC_NAMES.get(tld) or (tld.upper() if len(tld) == 2 else None)
             if cc and not e["name"].endswith(cc):
                 e["name"] = f"{e['name']} {cc}"
-                if e.get("nameZh") and not e["nameZh"].endswith(cc):
-                    e["nameZh"] = f"{e['nameZh']} {cc}"
+                zh = CC_ZH.get(cc, cc)
+                base = e.get("nameZh") or e["name"]
+                if not base.endswith(zh):
+                    e["nameZh"] = f"{base}（{zh}）" if zh != cc else f"{base} {cc}"
     # Top up again if dedupe dipped below target.
     while len(keep) < TARGET and pos < len(cands):
         batch = cands[pos:pos + 400]
@@ -455,6 +515,8 @@ def main() -> int:
         "total": len(keep), "packed": len(items), "missing": len(missing),
         "sources": dict(sources), "tones": {k: len(v) for k, v in tones.items()},
         "removed": dict(Counter(r[2].split(":")[0] for r in removed)), "backfilled": added,
+        "mergeKinds": dict(merge_kind),
+        "curatedMerges": ["%s(%s)->%s(%s)" % m for m in merged_log],
         "names": dict(Counter(e.get("ns", "?") for e in keep)),
         "namesTop5000Fallback": sum(1 for e in sorted(keep, key=lambda e: e.get("rank") or 10**7)[:5000] if e.get("ns") == "f"),
         "groups": dict(groups.most_common()), "packBytes": bip.PACK.stat().st_size,

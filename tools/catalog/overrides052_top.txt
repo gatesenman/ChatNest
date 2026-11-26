@@ -400,3 +400,4 @@ wanadoo.fr|Wanadoo (Orange)|Wanadoo
 expediapartnercentral.com|Expedia Partner Central|Expedia 合作伙伴中心
 azcentral.com|azcentral|azcentral
 vhlcentral.com|VHL Central|VHL Central
+siteground.us|SiteGround|SiteGround

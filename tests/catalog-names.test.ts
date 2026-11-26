@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardSubtitle, type CatalogEntry } from "../src/lib/catalog.ts";
+import { cardSubtitle } from "../src/lib/catalog-text.ts";
+import type { CatalogEntry } from "../src/lib/catalog.ts";
 
 const data = JSON.parse(readFileSync(new URL("../src/lib/catalog-data.json", import.meta.url), "utf8")) as {
   services: CatalogEntry[];
 };
-const SLD = new Set(["co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz", "nic", "mil"]);
+const SLD = new Set(["co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz", "nic", "mil", "in"]);
 
 function stemOf(url: string): string {
   const parts = new URL(url).hostname.replace(/^www\./, "").split(".").slice(0, -1);
