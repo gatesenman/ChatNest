@@ -699,7 +699,7 @@ fn friendly_load_error(code: &str) -> String {
 pub fn retry_route(app: &AppHandle, id: &str, mode: Option<&str>) -> Result<(), String> {
     crate::session::set_route_override(id, mode);
     if let Some(mode) = mode {
-        crate::session::note_route(id, &format!("已改用{mode}重试。"));
+        crate::session::note_route(id, &format!("已切换为{mode}并重试。"));
     }
     crate::session::clear_error(app, id);
     rebuild(app, id)
@@ -753,7 +753,7 @@ fn watch_load(app: &AppHandle, id: &str, url: &Url) {
         }
         crate::diag::line(&format!("load {id} timeout {url} → retry direct"));
         crate::session::set_route_override(&id, Some("direct"));
-        crate::session::note_route(&id, "系统代理长时间无响应，已改用直连。");
+        crate::session::note_route(&id, "系统代理长时间无响应，已切换为直连。");
         let _ = crate::tiles::rebuild(&app, &id);
         let _ = crate::session::publish(&app);
     });
@@ -792,7 +792,7 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
         if crate::session::should_retry_direct(id) {
             crate::diag::line(&format!("probe {id} {code} → retry direct (system proxy failed)"));
             crate::session::set_route_override(id, Some("direct"));
-            crate::session::note_route(id, "系统代理打不开此页，已改用直连。");
+            crate::session::note_route(id, "系统代理无法打开此页面，已切换为直连。");
             let app = app.clone();
             let id = id.to_string();
             std::thread::spawn(move || {

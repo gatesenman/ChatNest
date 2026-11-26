@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { currentLang, translate } from "../lib/i18n.ts";
 
 // One overlay throwing must never unmount the whole shell (0.4.0 blanked the window
 // when the catalog crashed). The guard swaps the broken part for a small notice and
@@ -26,11 +27,11 @@ export class Guard extends Component<Props, State> {
     return (
       <div className="scrim" onMouseDown={this.props.onClose}>
         <section className="dialog guard" role="alertdialog" data-ui-error={this.props.name}>
-          <h2>出了点问题 · Something went wrong</h2>
+          <h2>{translate(currentLang(), "errorTitle")}</h2>
           <p className="muted">{this.state.error}</p>
           <div className="row">
             <button type="button" className="primary" onClick={this.props.onClose}>
-              关闭 Close
+              {translate(currentLang(), "errorClose")}
             </button>
           </div>
         </section>

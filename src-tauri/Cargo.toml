@@ -1,7 +1,7 @@
 [package]
 name = "chatnest"
 version = "0.4.7"
-description = "All your chats in one light window."
+description = "One window for the web apps you already use."
 authors = ["ChatNest"]
 edition = "2021"
 rust-version = "1.77"

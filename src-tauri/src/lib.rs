@@ -664,7 +664,7 @@ async fn assistant_run(app: tauri::AppHandle, task: String, tile_id: Option<Stri
             "summarize" | "translate" | "draft" => {
                 let text = context.unwrap_or_default();
                 if text.trim().is_empty() {
-                    return Err("这一页没有可读取的文字。".into());
+                    return Err("当前页面没有可读取的文字。".into());
                 }
                 let (system, user) = match task.as_str() {
                     "summarize" => (
@@ -693,7 +693,7 @@ async fn assistant_run(app: tauri::AppHandle, task: String, tile_id: Option<Stri
 async fn page_text(app: tauri::AppHandle, id: String) -> Result<String, String> {
     off_ui(move || {
         let Some(webview) = app.get_webview(&tiles::label(&id)) else {
-            return Err("这个应用还没有打开。".into());
+            return Err("当前应用尚未打开。".into());
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let script = "(function(){try{var t=(document.body&&document.body.innerText)||'';return t.replace(/\\s+/g,' ').slice(0,12000);}catch(e){return '';}})()";
@@ -708,7 +708,7 @@ async fn page_text(app: tauri::AppHandle, id: String) -> Result<String, String> 
 async fn page_insert(app: tauri::AppHandle, id: String, text: String) -> Result<(), String> {
     off_ui(move || {
         let Some(webview) = app.get_webview(&tiles::label(&id)) else {
-            return Err("这个应用还没有打开。".into());
+            return Err("当前应用尚未打开。".into());
         };
         let payload = serde_json::to_string(&text).unwrap_or_default();
         let script = format!(

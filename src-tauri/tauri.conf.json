@@ -49,8 +49,8 @@
       "icons/icon.ico"
     ],
     "publisher": "ChatNest",
-    "shortDescription": "All your chats in one light window.",
-    "longDescription": "ChatNest puts the websites you already use into one window. Each tile keeps its own login on this computer.",
+    "shortDescription": "One window for the web apps you already use.",
+    "longDescription": "ChatNest brings the web apps you already use into one window. Each app keeps its own login on this computer.",
     "category": "Productivity",
     "windows": {
       "webviewInstallMode": {

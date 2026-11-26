@@ -25,12 +25,12 @@ pub fn config() -> AiConfig {
 pub fn complete(system: &str, user: &str) -> Result<String, String> {
     let cfg = config();
     if !cfg.enabled {
-        return Err("AI 未开启。请在设置里打开并填写接口。".into());
+        return Err("AI 助手未启用。请在设置中开启并填写接口信息。".into());
     }
     if cfg.base_url.trim().is_empty() || cfg.model.trim().is_empty() {
-        return Err("请先在设置里填写接口地址和模型名称。".into());
+        return Err("请先在设置中填写接口地址和模型名称。".into());
     }
-    let key = crate::vault::get("ai").filter(|key| !key.is_empty()).ok_or_else(|| "请先在设置里保存 API 密钥。".to_string())?;
+    let key = crate::vault::get("ai").filter(|key| !key.is_empty()).ok_or_else(|| "请先在设置中保存 API 密钥。".to_string())?;
     let url = format!("{}/chat/completions", cfg.base_url.trim().trim_end_matches('/'));
     let body = serde_json::json!({
         "model": cfg.model,
@@ -67,7 +67,7 @@ pub fn complete(system: &str, user: &str) -> Result<String, String> {
         .trim()
         .to_string();
     if content.is_empty() {
-        return Err("AI 没有返回内容。".into());
+        return Err("AI 接口未返回内容。".into());
     }
     Ok(content)
 }
@@ -90,14 +90,14 @@ struct ChatMessage {
 
 pub fn local_digest(items: &[(String, String, String)]) -> String {
     if items.is_empty() {
-        return "没有未读消息。".into();
+        return "暂无未读消息。".into();
     }
     use std::collections::BTreeMap;
     let mut groups: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for (app, title, body) in items {
         groups.entry(app.clone()).or_default().push((title.clone(), body.clone()));
     }
-    let mut out = String::from("本地摘要（未配置 AI 时整理未读通知，不是模型生成）：\n");
+    let mut out = String::from("本地摘要（未启用 AI 时根据未读通知整理，并非模型生成）：\n");
     for (app, rows) in groups {
         out.push_str(&format!("\n{app} · {} 条\n", rows.len()));
         for (title, body) in rows.into_iter().take(4) {
