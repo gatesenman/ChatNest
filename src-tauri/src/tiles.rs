@@ -6,8 +6,24 @@ pub static NEEDS_LAYOUT: AtomicBool = AtomicBool::new(false);
 static TILE_OP: Mutex<()> = Mutex::new(());
 static PLACE: Mutex<()> = Mutex::new(());
 
+static WAKE: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+
 pub fn request_layout() {
     NEEDS_LAYOUT.store(true, Ordering::Relaxed);
+    if let Ok(mut flag) = WAKE.0.try_lock() {
+        *flag = true;
+        WAKE.1.notify_all();
+    }
+}
+
+/// Orchestrator nap that ends early on `request_layout`.
+pub fn wait_for_layout(limit: std::time::Duration) {
+    let guard = WAKE.0.lock().unwrap_or_else(|poison| poison.into_inner());
+    let (mut guard, _) = WAKE
+        .1
+        .wait_timeout_while(guard, limit, |flag| !*flag && !NEEDS_LAYOUT.load(Ordering::Relaxed))
+        .unwrap_or_else(|poison| poison.into_inner());
+    *guard = false;
 }
 
 use tauri::{
@@ -28,6 +44,68 @@ use url::Url;
 use crate::logic::profile_bytes;
 use crate::model::brand;
 use crate::session::{self, ReportEffect};
+
+/// The shell window. After the first `add_child` the window holds two webviews, and
+/// `get_webview_window("main")` returns None from then on (0.2.3 parked tiles, ignored
+/// resizes and failed its self-test because of that). Always look up the bare window.
+pub fn main_window(app: &AppHandle) -> Option<tauri::Window> {
+    app.get_window("main")
+}
+
+/// The shell's own webview (React UI), for eval.
+pub fn shell_webview(app: &AppHandle) -> Option<tauri::Webview> {
+    app.get_webview("main")
+}
+
+/// Label of the tile currently placed in the pane. Only touched with try_lock from the
+/// UI thread, and never held across a webview call.
+static SHOWN: Mutex<Option<String>> = Mutex::new(None);
+
+fn set_shown(label: Option<String>) {
+    *SHOWN.lock().unwrap_or_else(|poison| poison.into_inner()) = label;
+}
+
+pub fn shown_label() -> Option<String> {
+    SHOWN.lock().unwrap_or_else(|poison| poison.into_inner()).clone()
+}
+
+/// Resize fast path. Runs on the UI thread inside the window-event callback with the
+/// new client size, so the page follows the frame while it is being dragged instead of
+/// waiting for the orchestrator. Tauri handles webview calls made on the main thread
+/// synchronously, so nothing here waits on another thread.
+pub fn fit_now(app: &AppHandle, window: &tauri::Window, inner: PhysicalSize<u32>, scale: f64) {
+    let label = match SHOWN.try_lock() {
+        Ok(guard) => guard.clone(),
+        Err(_) => None,
+    };
+    let Some(label) = label else { return };
+    if session_try_hidden() {
+        return;
+    }
+    let Some(webview) = app.get_webview(&label) else { return };
+    let (position, size) = pane_physical(inner, scale);
+    let _ = window;
+    let _ = webview.set_bounds(Rect { position: position.into(), size: size.into() });
+}
+
+fn session_try_hidden() -> bool {
+    OVERLAY_OR_HIDDEN.load(Ordering::Relaxed)
+}
+
+/// Mirrors "overlay open or shell hidden" for the UI-thread fast path (no session lock there).
+pub static OVERLAY_OR_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Pane rectangle in physical client pixels: right of the sidebar, below the title bar,
+/// to the exact right and bottom edge. Floor the inset so the page overlaps the shell by
+/// a fraction of a pixel instead of leaving a hairline gap at 125 % / 175 %.
+pub fn pane_physical(inner: PhysicalSize<u32>, scale: f64) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let x = (brand().sidebar_width * scale).floor() as i32;
+    let y = (brand().titlebar_height * scale).floor() as i32;
+    let width = (inner.width as i32 - x).max(1) as u32;
+    let height = (inner.height as i32 - y).max(1) as u32;
+    (PhysicalPosition::new(x, y), PhysicalSize::new(width, height))
+}
 
 pub fn label(id: &str) -> String {
     format!("tile-{id}")
@@ -102,9 +180,7 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
         return Ok(());
     }
     crate::diag::line(&format!("ensure {id} create {}", tile.url));
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "The main window is not open.".to_string())?;
+    let window = main_window(app).ok_or_else(|| "The main window is not open.".to_string())?;
     let url = Url::parse(&tile.url).map_err(|error| error.to_string())?;
     let directory = session::profile_dir(app, id)?;
     let result = {
@@ -126,7 +202,21 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
             target_os = "openbsd"
         )))]
         {
-            ensure_child(app, &window, id, &tile, url, directory)
+            // A proxy change restarts the tile; the old WebView2 browser process for this
+            // profile can take a moment to exit, and a new environment with different
+            // arguments fails until it has. Retry instead of showing an error.
+            let mut attempt = 0;
+            loop {
+                match ensure_child(app, &window, id, &tile, url.clone(), directory.clone()) {
+                    Ok(()) => break Ok(()),
+                    Err(error) if attempt < 8 && app.get_webview(&label(id)).is_none() => {
+                        attempt += 1;
+                        crate::diag::line(&format!("ensure {id} retry {attempt} after {error}"));
+                        std::thread::sleep(std::time::Duration::from_millis(600));
+                    }
+                    Err(error) => break Err(error),
+                }
+            }
         }
     };
     match result {
@@ -156,7 +246,7 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
 )))]
 fn ensure_child(
     app: &AppHandle,
-    window: &tauri::WebviewWindow,
+    window: &tauri::Window,
     id: &str,
     tile: &session::TileBrief,
     url: Url,
@@ -171,7 +261,11 @@ fn ensure_child(
     let zoom = tile.zoom;
     let app_popup = app.clone();
     let directory_popup = directory.clone();
+    let args = crate::proxy::browser_args(id, &tile.proxy)?;
+    crate::diag::line(&format!("ensure {id} route {}", crate::proxy::describe(&tile.proxy)));
+    let args_popup = args.clone();
     let builder = WebviewBuilder::new(label(id), WebviewUrl::External(url))
+        .additional_browser_args(&args)
         .initialization_script_for_all_frames(&script)
         .data_directory(directory)
         .data_store_identifier(bytes)
@@ -194,11 +288,10 @@ fn ensure_child(
             }
         })
         .on_download(move |webview, event| handle_download(&webview, event))
-        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes))
+        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, Some(args_popup.clone())))
         .on_permission_request(|_webview, kind| permission_response(kind));
-    let (position, size) = content_logical(window);
-    let parent = window.as_ref().window();
-    parent
+    let (position, size) = content_rect(window);
+    window
         .add_child(builder, position, size)
         .map_err(|error| error.to_string())?;
     let _ = set_zoom(app, id, tile.zoom);
@@ -217,7 +310,7 @@ fn ensure_child(
 ))]
 fn ensure_satellite(
     app: &AppHandle,
-    window: &tauri::WebviewWindow,
+    window: &tauri::Window,
     id: &str,
     tile: &session::TileBrief,
     url: Url,
@@ -226,6 +319,7 @@ fn ensure_satellite(
     let bytes = profile_bytes(id);
     let script = tile_script(id, &tile.token);
     let (x, y, width, height) = pane_screen(window);
+    let proxy_url = linux_proxy_url(id, &tile.proxy)?;
     let app_title = app.clone();
     let id_title = id.to_string();
     let app_page = app.clone();
@@ -265,8 +359,13 @@ fn ensure_satellite(
             }
         })
         .on_download(|webview, event| handle_download(&webview, event))
-        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes))
-        .on_permission_request(|_webview, kind| permission_response(kind))
+        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, None))
+        .on_permission_request(|_webview, kind| permission_response(kind));
+    let built = match proxy_url {
+        Some(proxy) => built.proxy_url(proxy),
+        None => built,
+    };
+    let built = built
         .build()
         .map_err(|error| error.to_string())?;
     // position() above is logical. Pin the satellite in physical screen pixels.
@@ -276,11 +375,33 @@ fn ensure_satellite(
     Ok(())
 }
 
+/// WebKitGTK takes the route as a URL; it has no "direct" switch and no SOCKS auth,
+/// so credentials go through the same local forwarder as on Windows.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn linux_proxy_url(id: &str, proxy: &crate::model::TileProxy) -> Result<Option<Url>, String> {
+    let Some(upstream) = crate::proxy::Upstream::from_tile(id, proxy) else {
+        return Ok(None);
+    };
+    let text = if !upstream.username.is_empty() || !upstream.password.is_empty() || upstream.scheme == "https" {
+        format!("http://127.0.0.1:{}", crate::proxy::forwarder(id, upstream)?)
+    } else {
+        format!("{}://{}:{}", upstream.scheme, upstream.host, upstream.port)
+    };
+    Url::parse(&text).map(Some).map_err(|error| error.to_string())
+}
+
 fn open_popup<R: tauri::Runtime>(
     app: &AppHandle<R>,
     target: Url,
     directory: &Path,
     bytes: [u8; 16],
+    #[allow(unused_variables)] args: Option<String>,
 ) -> NewWindowResponse<R> {
     if target.scheme() != "https" && target.scheme() != "http" {
         return NewWindowResponse::Deny;
@@ -293,8 +414,13 @@ fn open_popup<R: tauri::Runtime>(
         .data_directory(directory.to_path_buf())
         .data_store_identifier(bytes)
         .disable_drag_drop_handler()
-        .enable_clipboard_access()
-        .build();
+        .enable_clipboard_access();
+    #[cfg(windows)]
+    let window = match args {
+        Some(args) => window.additional_browser_args(&args),
+        None => window,
+    };
+    let window = window.build();
     match window {
         Ok(window) => NewWindowResponse::Create { window },
         Err(error) => {
@@ -370,6 +496,22 @@ pub fn restart(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Rebuild a tile's webview after its network route changed. Each route needs a new
+/// WebView2 environment, which only takes effect once the old browser process is gone.
+pub fn rebuild(app: &AppHandle, id: &str) -> Result<(), String> {
+    crate::diag::line(&format!("rebuild {id}"));
+    close(app, id);
+    crate::proxy::stop_forwarder(id);
+    LAST_SHOW.lock().unwrap_or_else(|poison| poison.into_inner()).remove(id);
+    let awake = session::brief(app, id).is_some_and(|tile| tile.enabled && !tile.sleeping);
+    if awake {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        ensure(app, id)?;
+    }
+    layout(app);
+    Ok(())
+}
+
 pub fn set_zoom(app: &AppHandle, id: &str, zoom: f64) -> Result<(), String> {
     if let Some(webview) = app.get_webview(&label(id)) {
         webview.set_zoom(zoom).map_err(|error| error.to_string())?;
@@ -379,13 +521,16 @@ pub fn set_zoom(app: &AppHandle, id: &str, zoom: f64) -> Result<(), String> {
 
 pub fn layout(app: &AppHandle) {
     let _place = PLACE.lock().unwrap_or_else(|poison| poison.into_inner());
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = main_window(app) else {
+        crate::diag::line("layout no main window");
         return;
     };
     // Do not trust is_visible(): on Windows it stayed false while the shell was on screen,
     // so the active page was parked off-screen forever. Hide only when we hid the shell.
     let hidden = session::shell_hidden();
     let overlay = session::overlay_open(app);
+    OVERLAY_OR_HIDDEN.store(hidden || overlay, Ordering::Relaxed);
+    let mut placed = None;
     if overlay {
         // The tile webview keeps keyboard focus until we hand it back, so Esc never
         // reached the shell dialog.
@@ -404,12 +549,16 @@ pub fn layout(app: &AppHandle) {
             if show != pass {
                 continue;
             }
-            place(app, &window, &tile.id, show);
+            if place(app, &window, &tile.id, show) {
+                placed = Some(label(&tile.id));
+            }
         }
     }
+    set_shown(placed);
 }
 
-fn place(app: &AppHandle, window: &tauri::WebviewWindow, id: &str, show: bool) {
+/// True when the tile ended up visible in the pane.
+fn place(app: &AppHandle, window: &tauri::Window, id: &str, show: bool) -> bool {
     #[cfg(any(
         target_os = "linux",
         target_os = "dragonfly",
@@ -429,27 +578,60 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow, id: &str, show: bool) {
             let _ = satellite.set_position(PhysicalPosition::new(-8000, -8000));
             let _ = satellite.hide();
         }
-        return;
+        return show;
     }
     let Some(webview) = app.get_webview(&label(id)) else {
-        return;
+        return false;
     };
     if show {
-        let (position, size) = content_logical(window);
-        crate::diag::line(&format!(
-            "show {id} x={} y={} w={} h={}",
-            position.x, position.y, size.width, size.height
-        ));
-        let _ = webview.set_bounds(Rect {
-            position: position.into(),
-            size: size.into(),
+        let (position, size) = content_rect(window);
+        let key = (position.x, position.y, size.width, size.height);
+        let mut last = LAST_SHOW.lock().unwrap_or_else(|poison| poison.into_inner());
+        if last.get(id) != Some(&key) {
+            crate::diag::line(&format!(
+                "show {id} x={} y={} w={} h={} (physical)",
+                position.x, position.y, size.width, size.height
+            ));
+            last.insert(id.to_string(), key);
+        }
+        drop(last);
+        // Apply on the UI thread with the size it has *now*. Setting bounds from this
+        // thread raced the resize fast path: a size read here a moment earlier could
+        // land after the UI thread had already fitted the new size, leaving a strip
+        // until the next layout. Messages to the UI thread keep their order, so this
+        // still lands after the parks above.
+        let app_ui = app.clone();
+        let label_ui = label(id);
+        let posted = app.run_on_main_thread(move || {
+            let (Some(window), Some(webview)) = (main_window(&app_ui), app_ui.get_webview(&label_ui)) else {
+                return;
+            };
+            let (position, size) = content_rect(&window);
+            let _ = webview.set_bounds(Rect { position: position.into(), size: size.into() });
+            let _ = webview.show();
         });
-        let _ = webview.show();
+        if posted.is_err() {
+            let _ = webview.set_bounds(Rect { position: position.into(), size: size.into() });
+            let _ = webview.show();
+        }
+        let _ = window;
+        true
     } else {
-        crate::diag::line(&format!("park {id}"));
+        let mut last = LAST_SHOW.lock().unwrap_or_else(|poison| poison.into_inner());
+        if last.remove(id).is_some() || !PARKED_ONCE.lock().unwrap_or_else(|p| p.into_inner()).contains(id) {
+            crate::diag::line(&format!("park {id}"));
+            PARKED_ONCE.lock().unwrap_or_else(|p| p.into_inner()).insert(id.to_string());
+        }
+        drop(last);
         conceal(&webview);
+        false
     }
 }
+
+static LAST_SHOW: std::sync::LazyLock<Mutex<std::collections::HashMap<String, (i32, i32, u32, u32)>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+static PARKED_ONCE: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
 
 /// WebView2's IsVisible flag does not always take a child HWND out of the compositor.
 /// A 1×1 rectangle off the parent window cannot cover a dialog even when hide is ignored.
@@ -521,7 +703,7 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
 }
 
 pub fn watchdog(app: &AppHandle) {
-    let Some(_window) = app.get_webview_window("main") else {
+    let Some(_window) = main_window(app) else {
         crate::diag::line("watchdog no main window");
         return;
     };
@@ -534,19 +716,7 @@ pub fn watchdog(app: &AppHandle) {
     }
 }
 
-fn content_logical(window: &tauri::WebviewWindow) -> (LogicalPosition<f64>, LogicalSize<f64>) {
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let inner = window.inner_size().unwrap_or(PhysicalSize::new(1180, 760));
-    let logical: LogicalSize<f64> = inner.to_logical(scale);
-    let x = brand().sidebar_width;
-    let y = brand().titlebar_height;
-    (
-        LogicalPosition::new(x, y),
-        LogicalSize::new((logical.width - x).max(160.0), (logical.height - y).max(160.0)),
-    )
-}
-
-fn pane_screen(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
+fn pane_screen(window: &tauri::Window) -> (i32, i32, u32, u32) {
     let scale = window.scale_factor().unwrap_or(1.0);
     let origin = window
         .inner_position()
@@ -562,8 +732,9 @@ fn pane_screen(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
 
 pub fn present(app: &AppHandle) {
     session::set_shell_hidden(false);
+    request_layout();
     crate::diag::line("present shell");
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = main_window(app) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -573,7 +744,7 @@ pub fn present(app: &AppHandle) {
 }
 
 #[cfg(windows)]
-fn force_foreground(window: &tauri::WebviewWindow) {
+fn force_foreground(window: &tauri::Window) {
     let Ok(handle) = window.hwnd() else {
         return;
     };
@@ -588,14 +759,10 @@ fn force_foreground(window: &tauri::WebviewWindow) {
     }
 }
 
-pub fn content_rect(window: &tauri::WebviewWindow) -> (PhysicalPosition<i32>, PhysicalSize<i32>) {
+pub fn content_rect(window: &tauri::Window) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let scale = window.scale_factor().unwrap_or(1.0);
     let inner = window.inner_size().unwrap_or(PhysicalSize::new(1180, 760));
-    let x = (brand().sidebar_width * scale).round() as i32;
-    let y = (brand().titlebar_height * scale).round() as i32;
-    let width = (inner.width as i32 - x).max(160);
-    let height = (inner.height as i32 - y).max(160);
-    (PhysicalPosition::new(x, y), PhysicalSize::new(width, height))
+    pane_physical(inner, scale)
 }
 
 pub fn dispatch(app: AppHandle, effect: ReportEffect) {

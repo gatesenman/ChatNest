@@ -39,6 +39,9 @@
     "allow-restart-tile",
     "allow-open-external",
     "allow-report-tile",
-    "allow-cache-site-icon"
+    "allow-cache-site-icon",
+    "allow-set-tile-proxy",
+    "allow-test-proxy",
+    "allow-set-language"
   ]
 }

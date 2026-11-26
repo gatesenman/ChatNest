@@ -2,36 +2,46 @@ pub mod diag;
 mod favicon;
 mod logic;
 mod model;
+mod proxy;
 mod selftest;
+mod selftest_proxy;
 mod session;
 mod tiles;
 mod tray;
+mod vault;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
-use crate::model::{AddTile, AddTileResult, Settings, Snapshot, TilePatch};
+use crate::model::{AddTile, AddTileResult, ProxyInput, ProxyTest, Settings, Snapshot, TilePatch, TileProxy};
 
 pub fn run() {
     diag::line("run");
     if selftest::requested() {
         selftest::prepare_env();
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
-        ))
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        ));
+    // The self-test runs on its own profile next to the user's real window; it must not
+    // hand itself to (or steal) the running instance.
+    let builder = if selftest::requested() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             diag::line("single-instance signal");
             session::set_shell_hidden(false);
             tiles::request_layout();
             let app = app.clone();
             std::thread::spawn(move || tiles::present(&app));
         }))
+    };
+    builder
         .setup(|app| {
             diag::line("setup enter");
             session::install(app.handle())?;
@@ -51,6 +61,7 @@ pub fn run() {
             }
             let handle = app.handle().clone();
             let watched = window.clone();
+            let bare = window.as_ref().window();
             window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     let to_tray = session::close_to_tray(&handle) && !session::is_quitting(&handle);
@@ -64,13 +75,23 @@ pub fn run() {
                         session::set_quitting(&handle, true);
                     }
                 }
-                if matches!(
-                    event,
-                    WindowEvent::Resized(_) | WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. }
-                ) {
-                    // Do not touch webviews here. This callback can run inside the window
-                    // procedure, and a blocking webview call on that stack deadlocks WebView2.
-                    tiles::request_layout();
+                match event {
+                    // Fit the visible page right here so it tracks the frame while the
+                    // user drags, maximizes, snaps or moves to a monitor with another
+                    // scale. This runs on the UI thread, where Tauri applies webview
+                    // calls synchronously; fit_now takes no lock another thread can hold
+                    // while waiting for the UI thread. The orchestrator re-checks after.
+                    WindowEvent::Resized(size) => {
+                        let scale = bare.scale_factor().unwrap_or(1.0);
+                        tiles::fit_now(&handle, &bare, *size, scale);
+                        tiles::request_layout();
+                    }
+                    WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => {
+                        tiles::fit_now(&handle, &bare, *new_inner_size, *scale_factor);
+                        tiles::request_layout();
+                    }
+                    WindowEvent::Moved(_) => tiles::request_layout(),
+                    _ => {}
                 }
             });
             let worker = app.handle().clone();
@@ -106,7 +127,10 @@ pub fn run() {
             restart_tile,
             open_external,
             report_tile,
-            cache_site_icon
+            cache_site_icon,
+            set_tile_proxy,
+            test_proxy,
+            set_language
         ])
         .build(tauri::generate_context!())
         .expect("failed to start ChatNest")
@@ -133,31 +157,42 @@ fn orchestrate(app: tauri::AppHandle) {
         .filter(|value| *value > 0)
         .unwrap_or(20);
     let mut last_beat = 0u64;
+    let mut beat_checked = std::time::Instant::now();
     let mut since_beat = 0u32;
-    let mut loops = 0u64;
+    let mut last_maintenance = std::time::Instant::now();
+    let mut last_log = std::time::Instant::now() - Duration::from_secs(5);
     loop {
         if tiles::NEEDS_LAYOUT.swap(false, Ordering::Relaxed) {
-            diag::line("orchestrator layout");
+            if last_log.elapsed() >= Duration::from_secs(2) {
+                diag::line("orchestrator layout");
+                last_log = std::time::Instant::now();
+            }
             tiles::layout(&app);
             let _ = session::publish(&app);
         }
-        let app_beat = app.clone();
-        let _ = app_beat.run_on_main_thread(|| {
-            selftest::BEAT.fetch_add(1, Ordering::Relaxed);
-        });
-        std::thread::sleep(Duration::from_millis(500));
-        let beat = selftest::BEAT.load(Ordering::Relaxed);
-        if beat == last_beat {
-            since_beat += 1;
-            if since_beat == 6 {
-                diag::line("heartbeat stalled");
+        if beat_checked.elapsed() >= Duration::from_millis(500) {
+            beat_checked = std::time::Instant::now();
+            let beat = selftest::BEAT.load(Ordering::Relaxed);
+            if beat == last_beat {
+                since_beat += 1;
+                if since_beat == 6 {
+                    diag::line("heartbeat stalled");
+                }
+            } else {
+                since_beat = 0;
+                last_beat = beat;
             }
-        } else {
-            since_beat = 0;
-            last_beat = beat;
+            let app_beat = app.clone();
+            let _ = app_beat.run_on_main_thread(|| {
+                selftest::BEAT.fetch_add(1, Ordering::Relaxed);
+            });
         }
-        loops += 1;
-        if loops % (tick * 2) == 0 {
+        // Wake as soon as a layout is requested instead of a fixed nap, so a resize
+        // settles within a frame or two even if the UI-thread fast path missed it.
+        tiles::wait_for_layout(Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(16));
+        if last_maintenance.elapsed() >= Duration::from_secs(tick) {
+            last_maintenance = std::time::Instant::now();
             maintenance(&app);
         }
     }
@@ -258,6 +293,8 @@ async fn add_tile(app: tauri::AppHandle, input: AddTile) -> Result<AddTileResult
 async fn remove_tile(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
     off_ui(move || {
         tiles::close(&app, &id);
+        proxy::stop_forwarder(&id);
+        vault::delete(&id);
         let next = session::remove_tile(&app, &id)?;
         if let Some(next) = next {
             if session::brief(&app, &next).is_some_and(|tile| tile.enabled && !tile.sleeping) {
@@ -435,3 +472,84 @@ fn report_tile(app: tauri::AppHandle, payload: String) {
     tiles::dispatch(app, effect);
 }
 
+
+/// Turn what the dialog sent into a stored route. Saves or clears the password in
+/// the vault. Returns the route and whether the secret changed.
+pub(crate) fn apply_proxy_input(id: &str, input: ProxyInput) -> Result<(TileProxy, bool), String> {
+    let mode = input.mode.trim().to_ascii_lowercase();
+    if !matches!(mode.as_str(), "system" | "direct" | "http" | "https" | "socks5") {
+        return Err("Unknown proxy type.".into());
+    }
+    let host = input.host.trim().trim_start_matches("http://").trim_start_matches("https://").trim_start_matches("socks5://").trim_end_matches('/').to_string();
+    let custom = matches!(mode.as_str(), "http" | "https" | "socks5");
+    if custom {
+        if host.is_empty() || host.contains(char::is_whitespace) {
+            return Err("Enter the proxy host or IP address.".into());
+        }
+        if input.port == 0 {
+            return Err("Enter the proxy port (1-65535).".into());
+        }
+    }
+    let previous = session::tile_proxy(id).unwrap_or_default();
+    let mut secret_changed = false;
+    let has_password = match input.password {
+        Some(password) if !password.is_empty() => {
+            vault::set(id, &password)?;
+            secret_changed = true;
+            true
+        }
+        Some(_) => {
+            if previous.has_password {
+                secret_changed = true;
+            }
+            vault::delete(id);
+            false
+        }
+        None => previous.has_password,
+    };
+    Ok((
+        TileProxy { mode, host, port: input.port, username: input.username.trim().to_string(), has_password },
+        secret_changed,
+    ))
+}
+
+#[tauri::command]
+fn set_language(app: tauri::AppHandle, lang: String) {
+    let app_tray = app.clone();
+    std::thread::spawn(move || tray::set_language(&app_tray, &lang));
+}
+
+#[tauri::command]
+async fn set_tile_proxy(app: tauri::AppHandle, id: String, proxy: ProxyInput) -> Result<Snapshot, String> {
+    off_ui(move || {
+        let (route, secret_changed) = apply_proxy_input(&id, proxy)?;
+        diag::line(&format!("proxy {id} set {}", proxy::describe(&route)));
+        let before = session::set_proxy(&app, &id, route.clone())?;
+        if before != route || secret_changed {
+            tiles::rebuild(&app, &id)?;
+        }
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn test_proxy(id: Option<String>, proxy: ProxyInput) -> Result<ProxyTest, String> {
+    let route = TileProxy {
+        mode: proxy.mode.trim().to_ascii_lowercase(),
+        host: proxy.host.trim().to_string(),
+        port: proxy.port,
+        username: proxy.username.trim().to_string(),
+        has_password: proxy.password.is_none() && id.as_deref().and_then(session::tile_proxy).is_some_and(|p| p.has_password),
+    };
+    let result = proxy::test(id, route.clone(), proxy.password).await;
+    diag::line(&format!(
+        "proxy test {} ok={} ip={} ms={} err={}",
+        proxy::describe(&route),
+        result.ok,
+        result.ip.as_deref().unwrap_or("-"),
+        result.ms,
+        result.error.as_deref().unwrap_or("-")
+    ));
+    Ok(result)
+}

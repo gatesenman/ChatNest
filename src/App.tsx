@@ -2,6 +2,7 @@ import { Catalog } from "./components/Catalog.tsx";
 import { Pane, Sidebar, TitleBar } from "./components/Chrome.tsx";
 import { SwapDialog, TileMenu } from "./components/Menus.tsx";
 import { SettingsDialog } from "./components/Settings.tsx";
+import { NetworkDialog } from "./components/Network.tsx";
 import { themeStyle } from "./lib/themes.ts";
 import { useStore } from "./state.tsx";
 
@@ -20,6 +21,7 @@ export function App() {
       <SettingsDialog />
       <TileMenu />
       <SwapDialog />
+      <NetworkDialog />
     </div>
   );
 }

@@ -68,13 +68,63 @@
     true,
   );
 
+  // Per-site unread recipes (selectors in the spirit of Ferdium/Rambox recipes; the
+  // title "(n)" path in Rust still runs for every site).
+  function sumText(selector, root) {
+    const nodes = (root || document).querySelectorAll(selector);
+    let total = 0;
+    let seen = false;
+    for (const node of nodes) {
+      const raw = (node.textContent || node.getAttribute("aria-label") || "").trim();
+      const match = /(\d{1,4})/.exec(raw);
+      if (match) {
+        total += Number(match[1]);
+        seen = true;
+      } else if (raw === "" || raw === "•") {
+        total += 1;
+        seen = true;
+      }
+    }
+    return seen ? total : 0;
+  }
+  const host = location.hostname;
+  const RECIPES = [
+    [/^web\.whatsapp\.com$/, () => sumText('#pane-side span[aria-label*="nread"], #pane-side span[aria-label*="未读"]')],
+    [/^web\.telegram\.org$/, () => sumText(".chatlist .badge-unread:not(.is-muted), .chat-list .ChatBadge.unread:not(.muted), .chat-list .ChatBadge:not(.muted):not(.pinned):not(.mention)")],
+    [/(^|\.)wx\.qq\.com$|^web\.wechat\.com$|^wx2\.qq\.com$/, () => sumText(".chat_item .web_wechat_reddot_middle, .chat_item .web_wechat_reddot")],
+    [/^discord\.com$/, () => sumText('[class*="numberBadge"], [class*="lowerBadge"] [class*="numberBadge"]')],
+    [/^app\.slack\.com$/, () => sumText(".p-channel_sidebar__badge, .p-channel_sidebar__channel--unread .p-channel_sidebar__badge")],
+    [/^chat\.zalo\.me$/, () => sumText("#conversationList .z-noti-badge, .conv-item .unread-badge")],
+    [/^im\.dingtalk\.com$/, () => sumText(".conv-item .unread-num, .conv-list .unread-num")],
+    [/(^|\.)feishu\.cn$|(^|\.)larksuite\.com$/, () => sumText(".feed-card .ud__badge__count, .larkc-badge-count")],
+    [/^app\.element\.io$/, () => sumText(".mx_RoomSublist .mx_NotificationBadge_count")],
+    [/^web\.snapchat\.com$/, () => sumText('[class*="unread"] [class*="count"]')],
+    [/^mail\.google\.com$/, () => null],
+    [/^outlook\.(live|office)\.com$/, () => {
+      const node = document.querySelector('[title="Inbox"] span[class*="count"], [title="收件箱"] span[class*="count"]');
+      return node ? Number((node.textContent || "0").replace(/\D/g, "") || 0) : null;
+    }],
+  ];
+  const recipe = (RECIPES.find(([pattern]) => pattern.test(host)) || [])[1];
+  let lastRecipe = -1;
+
   function scan() {
+    if (recipe) {
+      const count = recipe();
+      if (typeof count === "number" && Number.isFinite(count)) {
+        if (count !== lastRecipe) {
+          lastRecipe = count;
+          send({ kind: "dom", count });
+        }
+        return;
+      }
+    }
     const nodes = document.querySelectorAll("[aria-label]");
     let found = null;
     const limit = Math.min(nodes.length, 250);
     for (let index = 0; index < limit; index += 1) {
       const label = nodes[index].getAttribute("aria-label") || "";
-      const match = /(\d{1,4})\s+unread/i.exec(label) || /unread[^\d]{0,12}(\d{1,4})/i.exec(label);
+      const match = /(\d{1,4})\s+unread/i.exec(label) || /unread[^\d]{0,12}(\d{1,4})/i.exec(label) || /(\d{1,4})\s*条未读/.exec(label) || /未读[^\d]{0,6}(\d{1,4})/.exec(label);
       if (match) found = Math.max(found || 0, Number(match[1]));
     }
     if (found != null) send({ kind: "dom", count: found });

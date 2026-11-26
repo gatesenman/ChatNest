@@ -8,7 +8,9 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
+#[cfg(not(windows))]
+use tauri::Manager;
 
 use crate::model::AddTile;
 
@@ -34,10 +36,10 @@ pub fn report_path() -> std::path::PathBuf {
     crate::diag::data_root().join("selftest-report.json")
 }
 
-struct Step {
-    name: &'static str,
-    ok: bool,
-    detail: String,
+pub(crate) struct Step {
+    pub name: &'static str,
+    pub ok: bool,
+    pub detail: String,
 }
 
 pub fn run(app: AppHandle) {
@@ -51,16 +53,17 @@ pub fn run(app: AppHandle) {
 
 fn execute(app: &AppHandle) -> i32 {
     let mut steps = Vec::new();
+    let started = Instant::now();
     if !wait_heartbeat(app, Duration::from_secs(8)) {
         steps.push(fail("heartbeat", "main thread did not tick"));
-        write_report(false, &steps);
+        write_report(false, &steps, started);
         return 1;
     }
     steps.push(pass("heartbeat", &format!("beat {}", BEAT.load(Ordering::Relaxed))));
 
     if !wait_shell(app, Duration::from_secs(8)) {
         steps.push(fail("shell", "sidebar did not render"));
-        write_report(false, &steps);
+        write_report(false, &steps, started);
         return 1;
     }
     steps.push(pass("shell", "sidebar rendered"));
@@ -69,7 +72,7 @@ fn execute(app: &AppHandle) -> i32 {
         Ok(port) => port,
         Err(error) => {
             steps.push(fail("local-page", &error));
-            write_report(false, &steps);
+            write_report(false, &steps, started);
             return 1;
         }
     };
@@ -78,7 +81,7 @@ fn execute(app: &AppHandle) -> i32 {
         Ok(id) => id,
         Err(error) => {
             steps.push(fail("create-tiles", &error));
-            write_report(false, &steps);
+            write_report(false, &steps, started);
             return 1;
         }
     };
@@ -86,35 +89,34 @@ fn execute(app: &AppHandle) -> i32 {
         Ok(id) => id,
         Err(error) => {
             steps.push(fail("create-tiles", &error));
-            write_report(false, &steps);
+            write_report(false, &steps, started);
             return 1;
         }
     };
     steps.push(pass("create-tiles", &format!("{first} {second}")));
 
-    if let Err(error) = show_tile(app, &first) {
-        steps.push(fail("show-first", &error));
-        write_report(false, &steps);
-        return 1;
-    }
+    let shown = show_tile(app, &first);
     std::thread::sleep(Duration::from_millis(700));
-    let bounds_a = child_report(app);
-    steps.push(Step { name: "show-first", ok: bounds_look_shown(&bounds_a), detail: bounds_a });
+    let fill = wait_fill(app, Duration::from_secs(3));
+    steps.push(Step { name: "show-first", ok: shown.is_ok() && fill.ok, detail: format!("{} {}", shown.err().unwrap_or_default(), fill.detail) });
 
-    if let Err(error) = show_tile(app, &second) {
-        steps.push(fail("switch-second", &error));
-        write_report(false, &steps);
-        return 1;
-    }
+    let shown = show_tile(app, &second);
     std::thread::sleep(Duration::from_millis(700));
-    let bounds_b = child_report(app);
-    steps.push(Step { name: "switch-second", ok: bounds_look_shown(&bounds_b), detail: bounds_b });
+    let fill = wait_fill(app, Duration::from_secs(3));
+    steps.push(Step { name: "switch-second", ok: shown.is_ok() && fill.ok, detail: format!("{} {}", shown.err().unwrap_or_default(), fill.detail) });
 
+    // Pane fill after programmatic resizes, maximize and restore (the 0.2.x blank strips).
+    for step in exercise_resize(app) {
+        steps.push(step);
+    }
+
+    shot_point("first-tile");
     steps.push(exercise_overlay(
         app,
         "catalog",
         "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'catalog';",
     ));
+    steps.push(catalog_size(app));
     steps.push(exercise_overlay(
         app,
         "settings",
@@ -126,11 +128,25 @@ fn execute(app: &AppHandle) -> i32 {
         "var el=document.querySelector('[data-tile-id]'); if(!el) return 'missing'; el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:160})); return 'menu';",
     ));
 
+    steps.push(exercise_network_dialog(app));
+    shot_point("tile-second");
+
     let badge = wait_unread(app, &second, Duration::from_secs(8));
     steps.push(Step { name: "badge", ok: badge == Some(3), detail: format!("{badge:?}") });
 
-    let restored = wait_bounds(app, true, Duration::from_secs(2));
-    steps.push(Step { name: "visible-after", ok: bounds_look_shown(&restored), detail: restored });
+    // Tray: hide like the close button does, then come back like a second launch would.
+    steps.push(exercise_tray(app));
+
+    let fill = wait_fill(app, Duration::from_secs(3));
+    steps.push(Step { name: "visible-after", ok: fill.ok, detail: fill.detail });
+
+    if std::env::var("CHATNEST_SELFTEST_NOPROXY").ok().as_deref() != Some("1") {
+        for step in crate::selftest_proxy::run(app, &first) {
+            steps.push(step);
+        }
+        let fill = wait_fill(app, Duration::from_secs(4));
+        steps.push(Step { name: "fill-after-proxy", ok: fill.ok, detail: fill.detail });
+    }
 
     let alive = BEAT.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(600));
@@ -142,34 +158,251 @@ fn execute(app: &AppHandle) -> i32 {
     });
 
     let ok = steps.iter().all(|step| step.ok);
-    write_report(ok, &steps);
+    write_report(ok, &steps, started);
+    for tile in crate::session::briefs(app) {
+        crate::vault::delete(&tile.id);
+    }
     if ok { 0 } else { 1 }
 }
 
-fn pass(name: &'static str, detail: &str) -> Step {
+pub(crate) struct Fill {
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// Poll until the visible tile covers exactly the pane, or the limit passes.
+pub(crate) fn wait_fill(app: &AppHandle, limit: Duration) -> Fill {
+    let start = Instant::now();
+    let mut first: Option<String> = None;
+    loop {
+        let fill = pane_fill(app);
+        if fill.ok || start.elapsed() >= limit {
+            let first = first.map(|text| format!(" first-miss=[{text}]")).unwrap_or_default();
+            return Fill { ok: fill.ok, detail: format!("{} after={}ms{first}", fill.detail, start.elapsed().as_millis()) };
+        }
+        if first.is_none() {
+            first = Some(fill.detail.clone());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn exercise_resize(app: &AppHandle) -> Vec<Step> {
+    let mut out = Vec::new();
+    let Some(window) = crate::tiles::main_window(app) else {
+        out.push(fail("resize", "no main window"));
+        return out;
+    };
+    let original = window.outer_size().unwrap_or(PhysicalSize::new(1600, 1000));
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let sizes = [
+        ("resize-grow", PhysicalSize::new(original.width + 320, original.height + 210)),
+        ("resize-shrink", PhysicalSize::new(((900.0 * scale) as u32).max(original.width.saturating_sub(250)), ((600.0 * scale) as u32).max(original.height.saturating_sub(170)))),
+        ("resize-odd", PhysicalSize::new(original.width + 37, original.height + 23)),
+    ];
+    for (name, size) in sizes {
+        let _ = window.set_size(size);
+        let fill = wait_fill(app, Duration::from_millis(1500));
+        out.push(Step { name, ok: fill.ok, detail: format!("target={}x{} {}", size.width, size.height, fill.detail) });
+    }
+    // A burst of sizes like a drag; the page must keep up (checked right after the last).
+    // Sample during the burst too. A sample can catch the window between SetWindowPos
+    // and its WM_SIZE, so one-off misses are reported, but the sample after the burst must
+    // fit on its first read (the UI thread may be busy, so wall time is informational).
+    let mut misses = 0;
+    let burst = Instant::now();
+    for index in 0..12u32 {
+        let _ = window.set_size(PhysicalSize::new(original.width + index * 15, original.height + index * 9));
+        std::thread::sleep(Duration::from_millis(16));
+        if index % 3 == 2 && !pane_fill(app).ok {
+            misses += 1;
+        }
+    }
+    let fill = wait_fill(app, Duration::from_millis(1500));
+    let first_read = !fill.detail.contains("first-miss");
+    out.push(Step {
+        name: "resize-drag",
+        ok: fill.ok && first_read,
+        detail: format!("{} burst={}ms mid-burst-misses={misses}/4", fill.detail, burst.elapsed().as_millis()),
+    });
+    shot_point("resize-drag");
+    let _ = window.maximize();
+    std::thread::sleep(Duration::from_millis(250));
+    let fill = wait_fill(app, Duration::from_millis(2000));
+    out.push(Step { name: "maximize", ok: fill.ok, detail: fill.detail });
+    shot_point("maximize");
+    let _ = window.unmaximize();
+    std::thread::sleep(Duration::from_millis(250));
+    let fill = wait_fill(app, Duration::from_millis(2000));
+    out.push(Step { name: "restore", ok: fill.ok, detail: fill.detail });
+    let _ = window.set_size(original);
+    let fill = wait_fill(app, Duration::from_millis(1500));
+    out.push(Step { name: "resize-back", ok: fill.ok, detail: fill.detail });
+    out.push(exercise_monitor_move(app, &window));
+    out
+}
+
+/// Move to a monitor with another scale factor (her PC: 150 % laptop + 100 % screen) and back.
+fn exercise_monitor_move(app: &AppHandle, window: &tauri::Window) -> Step {
+    let here = window.current_monitor().ok().flatten();
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let original = window.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
+    let monitors = window.available_monitors().unwrap_or_default();
+    let Some(other) = monitors.iter().find(|monitor| (monitor.scale_factor() - scale).abs() > 0.01) else {
+        return pass("monitor-move", &format!("skipped: {} monitor(s), all at scale {scale}", monitors.len()));
+    };
+    let _ = here;
+    let target = PhysicalPosition::new(other.position().x + 40, other.position().y + 40);
+    let _ = window.set_position(target);
+    std::thread::sleep(Duration::from_millis(500));
+    let there = wait_fill(app, Duration::from_millis(2500));
+    let new_scale = window.scale_factor().unwrap_or(0.0);
+    shot_point("monitor-other");
+    let _ = window.set_position(original);
+    std::thread::sleep(Duration::from_millis(500));
+    let back = wait_fill(app, Duration::from_millis(2500));
+    let ok = there.ok && back.ok && (new_scale - other.scale_factor()).abs() < 0.01;
+    Step {
+        name: "monitor-move",
+        ok,
+        detail: format!("to scale {} [{}] back scale {scale} [{}]", new_scale, there.detail, back.detail),
+    }
+}
+
+/// With CHATNEST_SELFTEST_SHOTS=1 the harness takes a window-only PrintWindow capture
+/// when it sees this line in the log.
+pub(crate) fn shot_point(name: &str) {
+    if std::env::var("CHATNEST_SELFTEST_SHOTS").ok().as_deref() == Some("1") {
+        crate::diag::line(&format!("shot-point {name}"));
+        std::thread::sleep(Duration::from_millis(900));
+    }
+}
+
+fn exercise_network_dialog(app: &AppHandle) -> Step {
+    let _ = eval_text(app, "var el=document.querySelector('[data-tile-id]'); if(!el) return 'missing'; el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:160})); return 'menu';");
+    std::thread::sleep(Duration::from_millis(300));
+    let opened = eval_text(app, "var b=document.querySelector('.menu [data-action=\"network\"]'); if(!b) return 'no-button'; b.click(); return 'clicked';");
+    std::thread::sleep(Duration::from_millis(400));
+    let dialog = eval_text(app, "return document.querySelector('.dialog.network') ? 'open' : 'closed';");
+    let parked = wait_parked(app, Duration::from_secs(2));
+    let filled = eval_text(app, "var r=document.querySelector('.mode-list input[value=\"http\"]'); if(!r) return 'no-radio'; r.click(); return 'http';");
+    std::thread::sleep(Duration::from_millis(250));
+    let typed = eval_text(app, "function setv(el,v){var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));} var ins=document.querySelectorAll('.proxy-fields input'); if(ins.length<2) return 'no-fields'; setv(ins[0],'127.0.0.1'); setv(ins[1],'7897'); return 'typed';");
+    std::thread::sleep(Duration::from_millis(250));
+    shot_point("network-dialog");
+    let tested = eval_text(app, "var b=document.querySelector('.dialog.network .row button.ghost'); if(!b) return 'no-test'; b.click(); return 'testing';");
+    let start = Instant::now();
+    let mut result = String::new();
+    while start.elapsed() < Duration::from_secs(20) {
+        result = eval_text(app, "var n=document.querySelector('[data-proxy-result]'); return n ? n.getAttribute('data-proxy-result')+': '+n.textContent : '';");
+        if !result.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    shot_point("network-result");
+    // Save through the real button (exercises set_tile_proxy and its ACL), then verify the route.
+    let id = eval_text(app, "var el=document.querySelector('[data-tile-id]'); return el ? el.getAttribute('data-tile-id') : '';");
+    let saved = eval_text(app, "var b=document.querySelector('.dialog.network .row button.primary'); if(!b) return 'no-save'; b.click(); return 'saved';");
+    let start = Instant::now();
+    let mut mode = String::new();
+    while start.elapsed() < Duration::from_secs(5) {
+        mode = crate::session::tile_proxy(&id).map(|proxy| format!("{}@{}:{}", proxy.mode, proxy.host, proxy.port)).unwrap_or_default();
+        if mode.starts_with("http@") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    let closed = wait_ui(app, "closed", Duration::from_secs(2));
+    let reset = crate::selftest_proxy::route(app, &id, "system", 0, "", None).err().unwrap_or_else(|| "reset".into());
+    let shown = wait_fill(app, Duration::from_secs(4));
+    let ok = dialog == "open"
+        && parked.ok
+        // The UI must get an answer through the real command; whether the outside IP
+        // services answer depends on her network, so a reported failure still counts
+        // unless it is a wiring error.
+        && !result.is_empty()
+        && !result.contains("not allowed")
+        && mode == "http@127.0.0.1:7897"
+        && closed.contains("closed")
+        && shown.ok;
+    Step {
+        name: "network-dialog",
+        ok,
+        detail: format!(
+            "{opened} {dialog} parked={} {filled} {typed} {tested} result=[{result}] {saved} route={mode} after={closed} {reset} shown={}",
+            parked.ok, shown.ok
+        ),
+    }
+}
+
+fn catalog_size(app: &AppHandle) -> Step {
+    let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(400));
+    shot_point("catalog");
+    let count = eval_text(app, "return String(document.querySelectorAll('.catalog-card,[data-catalog-id]').length) + ' broken=' + [].filter.call(document.querySelectorAll('.catalog-card img,[data-catalog-id] img'), function(i){return i.complete && i.naturalWidth===0;}).length;");
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    let _ = wait_ui(app, "closed", Duration::from_secs(2));
+    let total: usize = count.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let broken = count.contains("broken=0");
+    Step { name: "catalog-entries", ok: total >= 150 && broken, detail: format!("click={opened} cards={count}") }
+}
+
+fn exercise_tray(app: &AppHandle) -> Step {
+    let Some(window) = crate::tiles::main_window(app) else {
+        return fail("tray", "no main window");
+    };
+    crate::session::set_shell_hidden(true);
+    crate::tiles::request_layout();
+    let _ = window.hide();
+    std::thread::sleep(Duration::from_millis(600));
+    let hidden = !window_visible(app);
+    // What the single-instance callback and the tray click do.
+    crate::tiles::present(app);
+    crate::tiles::request_layout();
+    let fill = wait_fill(app, Duration::from_secs(3));
+    let visible = window_visible(app);
+    Step { name: "tray-restore", ok: hidden && visible && fill.ok, detail: format!("hidden={hidden} visible={visible} {}", fill.detail) }
+}
+
+#[cfg(windows)]
+fn window_visible(app: &AppHandle) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+    let Some(window) = crate::tiles::main_window(app) else { return false };
+    let Ok(hwnd) = window.hwnd() else { return false };
+    unsafe { IsWindowVisible(hwnd.0 as _) != 0 && IsIconic(hwnd.0 as _) == 0 }
+}
+
+#[cfg(not(windows))]
+fn window_visible(app: &AppHandle) -> bool {
+    crate::tiles::main_window(app).and_then(|window| window.is_visible().ok()).unwrap_or(false)
+}
+
+pub(crate) fn pass(name: &'static str, detail: &str) -> Step {
     Step { name, ok: true, detail: detail.into() }
 }
 
-fn fail(name: &'static str, detail: &str) -> Step {
+pub(crate) fn fail(name: &'static str, detail: &str) -> Step {
     Step { name, ok: false, detail: detail.into() }
 }
 
 fn exercise_overlay(app: &AppHandle, name: &'static str, open_js: &str) -> Step {
     let opened = eval_text(app, open_js);
     let ui = wait_ui(app, "open", Duration::from_secs(2));
-    let parked = wait_bounds(app, false, Duration::from_secs(2));
-    let covered = ui.contains("open") && !bounds_look_shown(&parked);
+    let parked = wait_parked(app, Duration::from_secs(2));
+    let covered = ui.contains("open") && parked.ok;
     let _ = eval_text(
         app,
         "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';",
     );
     let ui_after = wait_ui(app, "closed", Duration::from_secs(2));
-    let shown = wait_bounds(app, true, Duration::from_secs(2));
-    let ok = covered && ui_after.contains("closed") && bounds_look_shown(&shown);
+    let shown = wait_fill(app, Duration::from_secs(2));
+    let ok = covered && ui_after.contains("closed") && shown.ok;
     Step {
         name,
         ok,
-        detail: format!("click={opened} ui={ui} parked={parked} after={ui_after} shown={shown}"),
+        detail: format!("click={opened} ui={ui} parked=[{}] after={ui_after} shown=[{}]", parked.detail, shown.detail),
     }
 }
 
@@ -239,9 +472,9 @@ fn wait_unread(_app: &AppHandle, id: &str, limit: Duration) -> Option<u32> {
     crate::session::tile_unread(id)
 }
 
-fn eval_text(app: &AppHandle, js: &str) -> String {
+pub(crate) fn eval_text(app: &AppHandle, js: &str) -> String {
     let (tx, rx) = mpsc::channel();
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = crate::tiles::shell_webview(app) else {
         return "no-window".into();
     };
     let script = format!("(function(){{try{{return String((function(){{{js}}})());}}catch(e){{return 'err:'+e;}}}})()");
@@ -257,10 +490,11 @@ fn eval_text(app: &AppHandle, js: &str) -> String {
     serde_json::from_str::<String>(&raw).unwrap_or(raw)
 }
 
-fn write_report(ok: bool, steps: &[Step]) {
+fn write_report(ok: bool, steps: &[Step], started: Instant) {
     let body = json!({
         "ok": ok,
         "version": crate::model::brand().version,
+        "seconds": started.elapsed().as_secs(),
         "steps": steps.iter().map(|step| json!({
             "name": step.name,
             "ok": step.ok,
@@ -308,101 +542,113 @@ fn wait_ui(app: &AppHandle, want: &str, limit: Duration) -> String {
     last
 }
 
-fn wait_bounds(app: &AppHandle, shown: bool, limit: Duration) -> String {
+fn wait_parked(app: &AppHandle, limit: Duration) -> Fill {
     let start = Instant::now();
-    let mut last = String::new();
-    while start.elapsed() < limit {
-        last = child_report(app);
-        if bounds_look_shown(&last) == shown {
-            return last;
+    loop {
+        let fill = pane_fill(app);
+        let parked = fill.detail.contains("tile=none");
+        if parked || start.elapsed() >= limit {
+            return Fill { ok: parked, detail: format!("{} after={}ms", fill.detail, start.elapsed().as_millis()) };
         }
-        std::thread::sleep(Duration::from_millis(150));
-    }
-    last
-}
-
-fn bounds_look_shown(detail: &str) -> bool {
-    detail.contains("onscreen=yes")
-}
-
-fn child_report(app: &AppHandle) -> String {
-    let (tx, rx) = mpsc::channel();
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(child_report_now(&app));
-    });
-    rx.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| "onscreen=no timeout".into())
-}
-
-fn child_report_now(app: &AppHandle) -> String {
-    let briefs = crate::session::briefs(app);
-    let Some(tile) = briefs.iter().find(|tile| tile.active) else {
-        return "onscreen=no no-active".into();
-    };
-    let label = crate::tiles::label(&tile.id);
-    if let Some(window) = app.get_webview_window(&label) {
-        let visible = window.is_visible().unwrap_or(false);
-        let pos = window.outer_position().unwrap_or(PhysicalPosition::new(-9000, -9000));
-        let size = window.outer_size().unwrap_or(PhysicalSize::new(0, 0));
-        let onscreen = visible && pos.x > -100 && pos.y > -100 && size.width > 200 && size.height > 200;
-        return format!(
-            "onscreen={} satellite vis={visible} {}x{} @{},{}",
-            if onscreen { "yes" } else { "no" },
-            size.width,
-            size.height,
-            pos.x,
-            pos.y
-        );
-    }
-    #[cfg(windows)]
-    {
-        return windows_children(app);
-    }
-    #[cfg(not(windows))]
-    {
-        format!("onscreen=no no-window {label}")
+        std::thread::sleep(Duration::from_millis(30));
     }
 }
 
+/// Compare the visible tile's rectangle with the pane the shell draws around it.
 #[cfg(windows)]
-fn windows_children(app: &AppHandle) -> String {
+pub(crate) fn pane_fill(app: &AppHandle) -> Fill {
     use windows_sys::core::BOOL;
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClientRect, GetWindowRect, IsWindowVisible};
-    let Some(window) = app.get_webview_window("main") else {
-        return "onscreen=no no-main".into();
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClientRect, GetParent, GetWindowRect, IsWindowVisible};
+    let Some(window) = crate::tiles::main_window(app) else {
+        return Fill { ok: false, detail: "no-main".into() };
     };
     let Ok(hwnd) = window.hwnd() else {
-        return "onscreen=no no-hwnd".into();
+        return Fill { ok: false, detail: "no-hwnd".into() };
     };
+    let scale = window.scale_factor().unwrap_or(1.0);
     let parent = hwnd.0 as HWND;
     struct Bag {
-        parent_width: i32,
-        lines: Vec<String>,
-        onscreen: bool,
+        parent: HWND,
+        rects: Vec<(bool, RECT)>,
     }
     unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let bag = &mut *(lparam as *mut Bag);
+        if GetParent(hwnd) != bag.parent {
+            return 1;
+        }
         let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         GetWindowRect(hwnd, &mut rect);
-        let visible = IsWindowVisible(hwnd) != 0;
-        let width = rect.right - rect.left;
-        let height = rect.bottom - rect.top;
-        let inset = width > 200 && height > 200 && width < bag.parent_width - 40;
-        let onscreen = visible && inset && rect.left > -100 && rect.top > -100;
-        if onscreen {
-            bag.onscreen = true;
-        }
-        bag.lines.push(format!("vis={visible} {width}x{height} @{},{}", rect.left, rect.top));
+        let mut a = POINT { x: rect.left, y: rect.top };
+        let mut b = POINT { x: rect.right, y: rect.bottom };
+        ScreenToClient(bag.parent, &mut a);
+        ScreenToClient(bag.parent, &mut b);
+        bag.rects.push((IsWindowVisible(hwnd) != 0, RECT { left: a.x, top: a.y, right: b.x, bottom: b.y }));
         1
     }
     let mut client = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetClientRect(parent, &mut client) };
-    let mut bag = Bag {
-        parent_width: (client.right - client.left).max(1),
-        lines: Vec::new(),
-        onscreen: false,
-    };
+    let mut bag = Bag { parent, rects: Vec::new() };
     unsafe { EnumChildWindows(parent, Some(each), &mut bag as *mut Bag as LPARAM) };
-    format!("onscreen={} {}", if bag.onscreen { "yes" } else { "no" }, bag.lines.join(" | "))
+    let (cw, ch) = (client.right - client.left, client.bottom - client.top);
+    let (pos, size) = crate::tiles::pane_physical(PhysicalSize::new(cw.max(0) as u32, ch.max(0) as u32), scale);
+    let want = (pos.x, pos.y, pos.x + size.width as i32, pos.y + size.height as i32);
+    // The shell webview fills the client area; every other visible on-screen child is a tile.
+    let tiles: Vec<&RECT> = bag
+        .rects
+        .iter()
+        .filter(|(visible, rect)| {
+            *visible
+                && rect.right > rect.left + 2
+                && rect.left > -1000
+                && rect.top > -1000
+                && !(rect.left == 0 && rect.top == 0 && rect.right == cw && rect.bottom == ch)
+        })
+        .map(|(_, rect)| rect)
+        .collect();
+    let all = bag
+        .rects
+        .iter()
+        .map(|(visible, r)| format!("{}{},{}-{},{}", if *visible { "" } else { "h:" }, r.left, r.top, r.right, r.bottom))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let Some(tile) = tiles.first() else {
+        return Fill { ok: false, detail: format!("tile=none client={cw}x{ch} scale={scale} want={want:?} kids=[{all}]") };
+    };
+    let got = (tile.left, tile.top, tile.right, tile.bottom);
+    let close = (got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1 && (got.2 - want.2).abs() <= 1 && (got.3 - want.3).abs() <= 1;
+    Fill {
+        ok: close && tiles.len() == 1,
+        detail: format!("tile={got:?} want={want:?} client={cw}x{ch} scale={scale} visible_tiles={}", tiles.len()),
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn pane_fill(app: &AppHandle) -> Fill {
+    let briefs = crate::session::briefs(app);
+    let Some(tile) = briefs.iter().find(|tile| tile.active) else {
+        return Fill { ok: false, detail: "tile=none no-active".into() };
+    };
+    let label = crate::tiles::label(&tile.id);
+    let Some(main) = crate::tiles::main_window(app) else {
+        return Fill { ok: false, detail: "no-main".into() };
+    };
+    if let Some(satellite) = app.get_webview_window(&label) {
+        let visible = satellite.is_visible().unwrap_or(false);
+        let pos = satellite.outer_position().unwrap_or(PhysicalPosition::new(-9000, -9000));
+        let size = satellite.inner_size().unwrap_or(PhysicalSize::new(0, 0));
+        let origin = main.inner_position().unwrap_or(PhysicalPosition::new(0, 0));
+        let inner = main.inner_size().unwrap_or(PhysicalSize::new(0, 0));
+        let scale = main.scale_factor().unwrap_or(1.0);
+        let (want_pos, want_size) = crate::tiles::pane_physical(inner, scale);
+        if !visible || pos.x < -1000 {
+            return Fill { ok: false, detail: format!("tile=none satellite vis={visible} @{},{}", pos.x, pos.y) };
+        }
+        let got = (pos.x - origin.x, pos.y - origin.y, size.width, size.height);
+        let want = (want_pos.x, want_pos.y, want_size.width, want_size.height);
+        let ok = (got.0 - want.0).abs() <= 2 && (got.1 - want.1).abs() <= 2 && got.2.abs_diff(want.2) <= 2 && got.3.abs_diff(want.3) <= 2;
+        return Fill { ok, detail: format!("satellite tile={got:?} want={want:?}") };
+    }
+    Fill { ok: false, detail: format!("tile=none {label}") }
 }

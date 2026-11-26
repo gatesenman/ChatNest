@@ -55,12 +55,22 @@ pub fn refresh(app: &AppHandle, snapshot: &Snapshot) {
     }
 }
 
+static CHINESE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The shell tells us its language so the tray matches it.
+pub fn set_language(app: &AppHandle, lang: &str) {
+    CHINESE.store(lang.starts_with("zh"), std::sync::atomic::Ordering::Relaxed);
+    refresh(app, &session::get_state(app));
+}
+
 fn menu(app: &AppHandle, paused: bool) -> Result<Menu<tauri::Wry>, String> {
-    let open = MenuItem::with_id(app, "show", format!("Open {}", crate::model::brand().name), true, None::<&str>)
-        .map_err(|error| error.to_string())?;
-    let pause = CheckMenuItem::with_id(app, "pause", "Pause everything", true, paused, None::<&str>)
+    let zh = CHINESE.load(std::sync::atomic::Ordering::Relaxed);
+    let name = &crate::model::brand().name;
+    let open_text = if zh { format!("打开 {name}") } else { format!("Open {name}") };
+    let open = MenuItem::with_id(app, "show", open_text, true, None::<&str>).map_err(|error| error.to_string())?;
+    let pause = CheckMenuItem::with_id(app, "pause", if zh { "暂停全部通知" } else { "Pause everything" }, true, paused, None::<&str>)
         .map_err(|error| error.to_string())?;
     let separator = PredefinedMenuItem::separator(app).map_err(|error| error.to_string())?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>).map_err(|error| error.to_string())?;
+    let quit = MenuItem::with_id(app, "quit", if zh { "退出" } else { "Quit" }, true, None::<&str>).map_err(|error| error.to_string())?;
     Menu::with_items(app, &[&open, &pause, &separator, &quit]).map_err(|error| error.to_string())
 }

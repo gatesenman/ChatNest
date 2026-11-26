@@ -62,23 +62,51 @@ pub fn parse_unread_title(title: &str) -> Option<u32> {
     if let Some(count) = first_paren(trimmed) {
         return Some(count);
     }
-    let lower = trimmed.to_lowercase();
-    if let Some(at) = lower.find("unread") {
-        let before_start = at.saturating_sub(8);
-        let before = &trimmed[before_start..at];
-        let after_end = (at + "unread".len() + 12).min(trimmed.len());
-        let after = &trimmed[at + "unread".len()..after_end];
+    // Byte offsets must come from the same string and land on char boundaries; a
+    // Chinese title sliced mid-character would panic (and panic = abort).
+    if let Some(at) = find_ascii_ci(trimmed, "unread") {
+        let mut before_start = at.saturating_sub(8);
+        while !trimmed.is_char_boundary(before_start) {
+            before_start += 1;
+        }
+        let mut after_end = (at + "unread".len() + 12).min(trimmed.len());
+        while !trimmed.is_char_boundary(after_end) {
+            after_end -= 1;
+        }
+        let before = trimmed.get(before_start..at).unwrap_or_default();
+        let after = trimmed.get(at + "unread".len()..after_end).unwrap_or_default();
         if let Some(count) = trailing_number(before).or_else(|| leading_number(after)) {
+            return Some(count);
+        }
+    }
+    if let Some(at) = trimmed.find("条未读") {
+        if let Some(count) = trailing_number(&trimmed[..at]) {
             return Some(count);
         }
     }
     None
 }
 
+fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
+    let hay = haystack.as_bytes();
+    let pin = needle.as_bytes();
+    (0..hay.len().saturating_sub(pin.len() - 1)).find(|&start| {
+        hay[start..start + pin.len()].eq_ignore_ascii_case(pin)
+    })
+}
+
 fn first_paren(value: &str) -> Option<u32> {
-    let start = value.find('(')?;
-    let end = value[start + 1..].find(')')? + start + 1;
-    clamp_count(&value[start + 1..end])
+    for (open, close) in [('(', ')'), ('（', '）'), ('[', ']')] {
+        if let Some(start) = value.find(open) {
+            let inner_start = start + open.len_utf8();
+            if let Some(end) = value[inner_start..].find(close) {
+                if let Some(count) = clamp_count(value[inner_start..inner_start + end].trim()) {
+                    return Some(count);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn clamp_count(value: &str) -> Option<u32> {
@@ -305,6 +333,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unread_title_handles_chinese_without_panicking() {
+        assert_eq!(parse_unread_title("微信（3）"), Some(3));
+        assert_eq!(parse_unread_title("钉钉 [12]"), Some(12));
+        assert_eq!(parse_unread_title("你有 5 条未读消息"), Some(5));
+        assert_eq!(parse_unread_title("中文中文unread中文中文中文中文"), None);
+        assert_eq!(parse_unread_title("ÄÖÜ 7 unread"), Some(7));
+    }
+
+    #[test]
     fn reads_counts_from_titles() {
         assert_eq!(parse_unread_title("(3) WhatsApp"), Some(3));
         assert_eq!(parse_unread_title("Inbox (12) - Gmail"), Some(12));
@@ -344,5 +381,24 @@ mod tests {
         assert!(theme_allowed(Plan::Trial, "sakura"));
         assert!(!theme_allowed(Plan::Basic, "sakura"));
         assert!(theme_allowed(Plan::Basic, "classic"));
+    }
+}
+
+#[cfg(test)]
+mod acl_tests {
+    /// Every command in generate_handler! must be in build.rs and the default capability,
+    /// otherwise the UI gets "Command X not allowed by ACL" at runtime (bit us in 0.3.0).
+    #[test]
+    fn every_handler_is_allowed() {
+        let lib = include_str!("lib.rs");
+        let start = lib.find("generate_handler![").unwrap() + "generate_handler![".len();
+        let end = start + lib[start..].find(']').unwrap();
+        let build = include_str!("../build.rs");
+        let caps = include_str!("../capabilities/default.json");
+        for name in lib[start..end].split(',').map(str::trim).filter(|name| !name.is_empty()) {
+            assert!(build.contains(&format!("\"{name}\"")), "{name} missing from build.rs");
+            let perm = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(caps.contains(&perm), "{perm} missing from capabilities/default.json");
+        }
     }
 }

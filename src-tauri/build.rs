@@ -22,6 +22,9 @@ fn main() {
             "open_external",
             "report_tile",
             "cache_site_icon",
+            "set_tile_proxy",
+            "test_proxy",
+            "set_language",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

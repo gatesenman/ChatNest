@@ -15,7 +15,7 @@ import {
   toSnapshot,
   updateTile,
 } from "./reduce.ts";
-import type { AddTileInput, AddTileResult, Model, Settings, Snapshot, TilePatch } from "./types.ts";
+import type { AddTileInput, AddTileResult, Model, ProxyInput, ProxyTest, Settings, Snapshot, TilePatch } from "./types.ts";
 import { reorderByIds } from "./logic.ts";
 
 export type Backend = {
@@ -39,6 +39,9 @@ export type Backend = {
   restartTile(id: string): Promise<Snapshot>;
   openExternal(url: string): Promise<void>;
   cacheSiteIcon(url: string): Promise<string | null>;
+  setTileProxy(id: string, proxy: ProxyInput): Promise<Snapshot>;
+  setLanguage(lang: string): Promise<void>;
+  testProxy(id: string | null, proxy: ProxyInput): Promise<ProxyTest>;
   on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
 };
 
@@ -149,6 +152,23 @@ class BrowserBackend implements Backend {
   async cacheSiteIcon() {
     return null;
   }
+  async setTileProxy(id: string, proxy: ProxyInput) {
+    const tile = this.model.tiles.find((item) => item.id === id);
+    if (tile) {
+      tile.proxy = {
+        mode: proxy.mode,
+        host: proxy.host,
+        port: proxy.port,
+        username: proxy.username,
+        hasPassword: proxy.password ? true : proxy.password === "" ? false : Boolean(tile.proxy?.hasPassword),
+      };
+    }
+    return this.getState();
+  }
+  async setLanguage() {}
+  async testProxy(): Promise<ProxyTest> {
+    return { ok: false, ip: null, country: null, ms: 0, error: "Only the desktop app can test a proxy." };
+  }
   async reloadTile() {}
   async restartTile(id: string) {
     return this.updateTile(id, { sleeping: false });
@@ -241,6 +261,18 @@ class DesktopBackend implements Backend {
   async cacheSiteIcon(url: string) {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<string | null>("cache_site_icon", { url });
+  }
+  async setTileProxy(id: string, proxy: ProxyInput) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("set_tile_proxy", { id, proxy });
+  }
+  async setLanguage(lang: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("set_language", { lang });
+  }
+  async testProxy(id: string | null, proxy: ProxyInput) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<ProxyTest>("test_proxy", { id, proxy });
   }
   async on(event: string, callback: (payload: unknown) => void) {
     const { listen } = await import("@tauri-apps/api/event");

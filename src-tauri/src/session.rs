@@ -184,7 +184,7 @@ pub fn publish(app: &AppHandle) -> Snapshot {
         }
         snapshot_of(&session)
     };
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_window("main") {
         let _ = window.set_title(&window_title(&snapshot));
     }
     crate::tray::refresh(app, &snapshot);
@@ -299,6 +299,7 @@ pub struct TileBrief {
     pub keep_awake: bool,
     pub active: bool,
     pub failed: bool,
+    pub proxy: crate::model::TileProxy,
 }
 
 pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
@@ -320,6 +321,7 @@ pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
             keep_awake: tile.keep_awake,
             active: active.as_deref() == Some(tile.id.as_str()),
             failed: tile.last_error.is_some(),
+            proxy: tile.proxy.clone(),
         })
         .collect()
 }
@@ -486,6 +488,7 @@ pub fn add_tile(app: &AppHandle, input: AddTile) -> Result<(AddTileResult, bool)
         memory_mb: None,
         last_error: None,
         sample: false,
+        proxy: Default::default(),
     };
     let wake = tile.enabled;
     if wake {
@@ -995,4 +998,28 @@ fn hex_val(byte: u8) -> Option<u8> {
         b'A'..=b'F' => Some(byte - b'A' + 10),
         _ => None,
     }
+}
+
+/// Store a tile's network route. Returns the previous route so the caller knows
+/// whether the webview has to be rebuilt.
+pub fn set_proxy(app: &AppHandle, id: &str, proxy: crate::model::TileProxy) -> Result<crate::model::TileProxy, String> {
+    let mut session = lock();
+    let tile = session
+        .model
+        .tiles
+        .iter_mut()
+        .find(|tile| tile.id == id)
+        .ok_or_else(|| "That tile is already gone.".to_string())?;
+    let before = std::mem::replace(&mut tile.proxy, proxy);
+    tile.last_error = None;
+    session.dirty = true;
+    Ok(before)
+}
+
+pub fn tile_proxy(id: &str) -> Option<crate::model::TileProxy> {
+    lock().model.tiles.iter().find(|tile| tile.id == id).map(|tile| tile.proxy.clone())
+}
+
+pub fn tile_error(id: &str) -> Option<String> {
+    lock().model.tiles.iter().find(|tile| tile.id == id).and_then(|tile| tile.last_error.clone())
 }

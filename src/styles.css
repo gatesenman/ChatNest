@@ -494,3 +494,28 @@ p { margin: 0; }
 @keyframes cn-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cn-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes cn-spin { to { transform: rotate(360deg); } }
+
+/* Per-app network dialog */
+.dialog.network { width: min(520px, 100%); max-height: min(720px, 100%); overflow: auto; }
+.dialog.network header { display: flex; justify-content: space-between; gap: 12px; }
+.dialog.network header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.mode-list { display: grid; gap: 6px; }
+.mode { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--sb-edge); cursor: pointer; }
+.mode.on { border-color: var(--sb-accent); box-shadow: inset 0 0 0 1px var(--sb-accent); }
+.mode input { margin-top: 3px; }
+.mode span { display: flex; flex-direction: column; gap: 2px; }
+.mode small { color: var(--muted); font-size: 12px; }
+.proxy-fields { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.proxy-fields label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.proxy-fields label.grow { grid-column: 1 / 2; }
+.proxy-fields label:nth-of-type(3), .proxy-fields label:nth-of-type(4) { grid-column: 1 / -1; }
+.proxy-fields label.check { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; }
+.proxy-result { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; word-break: break-word; }
+.proxy-result.ok { background: color-mix(in srgb, #2fbf71 16%, transparent); }
+.proxy-result.bad { background: color-mix(in srgb, #e5484d 16%, transparent); }
+.chip-count { margin-left: 5px; opacity: 0.6; font-size: 11px; }
+/* Keep 测试连接 / 保存 reachable when the window is short (seen at 1209x777). */
+.dialog.network > .row:last-child { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px 22px; background: inherit; border-top: 1px solid var(--sb-edge); z-index: 1; }
+.dialog.network .mode-list { grid-template-columns: 1fr 1fr; }
+.dialog.network .mode-list .mode:first-child { grid-column: 1 / -1; }
+@media (max-width: 520px) { .dialog.network .mode-list { grid-template-columns: 1fr; } }

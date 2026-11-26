@@ -3,10 +3,10 @@ import { backend } from "./lib/backend.ts";
 import { useT } from "./lib/i18n.ts";
 import { findCatalog } from "./lib/catalog.ts";
 import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } from "./lib/logic.ts";
-import type { AddTileInput, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
+import type { AddTileInput, ProxyInput, ProxyTest, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
 
 export type SettingsTab = "general" | "notifications" | "appearance" | "plan" | "about";
-export type OverlayName = "catalog" | "settings" | "swap";
+export type OverlayName = "catalog" | "settings" | "swap" | "network";
 
 type MenuState = { tileId: string; x: number; y: number };
 
@@ -19,6 +19,10 @@ type Store = {
   settingsTab: SettingsTab;
   menu: MenuState | null;
   swapId: string | null;
+  networkId: string | null;
+  openNetwork: (tileId: string) => void;
+  saveProxy: (tileId: string, proxy: ProxyInput) => Promise<boolean>;
+  testProxy: (tileId: string, proxy: ProxyInput) => Promise<ProxyTest>;
   paused: boolean;
   quietNow: boolean;
   openCatalog: () => void;
@@ -74,6 +78,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [swapId, setSwapId] = useState<string | null>(null);
+  const [networkId, setNetworkId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const { lang, t } = useT();
   const shotApplied = useRef(false);
@@ -170,6 +175,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settingsTab,
       menu,
       swapId,
+      networkId,
+      openNetwork: (tileId) => {
+        setMenu(null);
+        setNetworkId(tileId);
+        setOverlay("network");
+      },
+      saveProxy: async (tileId, proxy) => {
+        try {
+          apply(await backend.setTileProxy(tileId, proxy));
+          setOverlay(null);
+          setNetworkId(null);
+          setNotice(t("proxySaved"));
+          return true;
+        } catch (caught) {
+          fail(caught);
+          return false;
+        }
+      },
+      testProxy: (tileId, proxy) => backend.testProxy(tileId, proxy),
       paused,
       quietNow,
       tileById: (id) => snap.tiles.find((tile) => tile.id === id),
@@ -213,7 +237,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         try {
           const result = await backend.addTile({
             catalogId: entry.id,
-            name: entry.name,
+            name: lang === "zh-CN" && entry.nameZh ? entry.nameZh : entry.name,
             url: entry.url,
             color: entry.color,
             icon: entry.icon,
@@ -223,7 +247,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply(result.snapshot);
           setOverlay(null);
           if (result.limited) setSwapId(result.tileId);
-          else setNotice(t("added", { name: entry.name }));
+          else setNotice(t("added", { name: lang === "zh-CN" && entry.nameZh ? entry.nameZh : entry.name }));
         } catch (caught) {
           fail(caught);
         }
@@ -312,7 +336,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       restartTile: async (id) => apply(await backend.restartTile(id)),
       openExternal: async (url) => backend.openExternal(url),
     };
-  }, [clock, error, lang, menu, notice, overlay, ready, settingsTab, snap, swapId, t]);
+  }, [clock, error, lang, menu, networkId, notice, overlay, ready, settingsTab, snap, swapId, t]);
+
+  useEffect(() => {
+    void backend.setLanguage(lang).catch(() => {});
+  }, [lang]);
 
   useEffect(() => {
     if (!overlay && !menu && !swapId) return;

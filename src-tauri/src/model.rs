@@ -77,6 +77,66 @@ pub struct Tile {
     pub last_error: Option<String>,
     #[serde(default)]
     pub sample: bool,
+    /// Per-tile network route. The password never lives here; see `vault.rs`.
+    #[serde(default)]
+    pub proxy: TileProxy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TileProxy {
+    /// "system" | "direct" | "http" | "https" | "socks5"
+    #[serde(default = "default_proxy_mode")]
+    pub mode: String,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub has_password: bool,
+}
+
+impl Default for TileProxy {
+    fn default() -> Self {
+        Self { mode: default_proxy_mode(), host: String::new(), port: 0, username: String::new(), has_password: false }
+    }
+}
+
+fn default_proxy_mode() -> String {
+    "system".into()
+}
+
+impl TileProxy {
+    pub fn is_custom(&self) -> bool {
+        matches!(self.mode.as_str(), "http" | "https" | "socks5")
+    }
+}
+
+/// What the tile network dialog sends. `password: None` keeps the stored one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyInput {
+    pub mode: String,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyTest {
+    pub ok: bool,
+    pub ip: Option<String>,
+    pub country: Option<String>,
+    pub ms: u64,
+    pub error: Option<String>,
 }
 
 fn default_zoom() -> f64 {

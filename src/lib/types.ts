@@ -24,6 +24,34 @@ export type Tile = {
   memoryMb: number | null;
   lastError: string | null;
   sample?: boolean;
+  proxy?: TileProxy;
+};
+
+export type ProxyMode = "system" | "direct" | "http" | "https" | "socks5";
+
+export type TileProxy = {
+  mode: ProxyMode;
+  host: string;
+  port: number;
+  username: string;
+  hasPassword: boolean;
+};
+
+/** `password: null` keeps the stored one; "" clears it. */
+export type ProxyInput = {
+  mode: ProxyMode;
+  host: string;
+  port: number;
+  username: string;
+  password: string | null;
+};
+
+export type ProxyTest = {
+  ok: boolean;
+  ip: string | null;
+  country: string | null;
+  ms: number;
+  error: string | null;
 };
 
 export type Settings = {

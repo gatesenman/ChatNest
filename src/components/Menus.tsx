@@ -68,6 +68,10 @@ export function TileMenu() {
             {t("reset")}
           </button>
         </div>
+        <button type="button" data-action="network" onClick={() => store.openNetwork(tile.id)}>
+          {t("networkMenu")}
+          {tile.proxy && tile.proxy.mode !== "system" ? ` · ${t(`proxyMode.${tile.proxy.mode}`)}` : ""}
+        </button>
         <button type="button" onClick={() => void store.reloadTile(tile.id)}>
           {t("reload")}
         </button>
