@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "src/lib/catalog-data.json"
 PROBE = Path("/opt/chatnest/probe/probe.jsonl")
 CAND = Path("/opt/chatnest/probe/hosts-cand.txt")
+CAND2 = Path("/opt/chatnest/probe/hosts-cand2.txt")  # next 5,000 Tranco hosts (ranks ~33k-38k)
 UT1 = Path("/opt/chatnest/ut1/blacklists")
 OUT = Path("/opt/chatnest/icon-pack")
 TARGET = 20000
@@ -129,7 +130,7 @@ def main() -> int:
     probe = load_probe()
     tranco = b20.load_tranco()
     china = b20.load_china()
-    cand_hosts = [h for h in CAND.read_text().splitlines() if h.strip()]
+    cand_hosts = [h for f in (CAND, CAND2) if f.exists() for h in f.read_text().splitlines() if h.strip()]
     all_hosts = {host_of(e) for e in current} | set(cand_hosts)
     cats = load_ut1(all_hosts)
     print(f"current={len(current)} candidates={len(cand_hosts)} probes={len(probe)} ut1-hits={len(cats)}", flush=True)
@@ -245,18 +246,39 @@ def main() -> int:
                 added += 1
     print(f"backfilled {added}; total {len(keep)}", flush=True)
 
-    # Same-brand duplicates.
+    # Same-brand duplicates: one row per (name, brand label), e.g. google.com wins over 180 google.<cc>,
+    # mail.google.com over gmail.com. Regional marketplaces that are separate stores stay (Amazon DE, Shopee BR).
     def norm(name: str) -> str:
-        return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", name.lower())
+        return re.sub(r"[\W_]", "", name.lower())  # keep every script (Cyrillic, Arabic, kana...)
+    REGIONAL_OK = {"amazon", "ebay", "shopee", "lazada", "mercadolibre", "mercadolivre", "olx", "rakuten", "zalando",
+                   "ikea", "walmart", "aliexpress", "temu", "shein", "jumia", "noon", "tokopedia", "flipkart", "vinted",
+                   "leboncoin", "allegro", "trendyol", "coupang", "etsy", "booking", "idealista", "craigslist"}
+
+    SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz"}
+
+    def brand_key(e: dict) -> tuple[str, str]:
+        apex = bc.apex(host_of(e))
+        parts = host_of(e).removeprefix("www.").split(".")[:-1]  # drop the TLD
+        while len(parts) > 1 and parts[-1] in SLD:
+            parts.pop()  # google.co.id -> google
+        label = parts[-1] if parts else apex
+        n = norm(e["name"])
+        if label in REGIONAL_OK:
+            return (n, apex)
+        if n:
+            return (n, "")  # the brand itself, whatever the TLD; a curated row claims its name globally
+        return (n, apex)
     keep.sort(key=lambda e: (0 if e.get("curated") else 1, e.get("rank") or 10**7))
     seen: dict[tuple[str, str], dict] = {}
     deduped = []
     for e in keep:
-        key = (norm(e["name"]), bc.apex(host_of(e)))
-        if key in seen:
-            removed.append((e["id"], host_of(e), f"duplicate-of:{seen[key]['id']}"))
+        keys = {(norm(e["name"]), bc.apex(host_of(e))), brand_key(e)}
+        hit = next((seen[k] for k in keys if k in seen), None)
+        if hit:
+            removed.append((e["id"], host_of(e), f"duplicate-of:{hit['id']}"))
             continue
-        seen[key] = e
+        for k in keys:
+            seen.setdefault(k, e)
         deduped.append(e)
     keep = deduped
     # Regional storefronts of one brand: label by country.
@@ -270,7 +292,7 @@ def main() -> int:
             if e.get("curated"):
                 continue
             tld = host_of(e).rsplit(".", 1)[-1]
-            cc = CC_NAMES.get(tld)
+            cc = CC_NAMES.get(tld) or (tld.upper() if len(tld) == 2 else None)
             if cc and not e["name"].endswith(cc):
                 e["name"] = f"{e['name']} {cc}"
                 if e.get("nameZh") and not e["nameZh"].endswith(cc):
@@ -282,11 +304,17 @@ def main() -> int:
         run(batch, "icons-topup")
         for e in batch:
             if e["id"] in blobs and len(keep) < TARGET + 10:
+                keys = {(norm(e["name"]), bc.apex(host_of(e))), brand_key(e)}
+                if any(k in seen for k in keys):
+                    removed.append((e["id"], host_of(e), "duplicate-of:brand"))
+                    continue
+                for k in keys:
+                    seen.setdefault(k, e)
                 keep.append(e)
 
     # Classification.
     import wikidata_desc
-    wd_text = wikidata_desc.fetch([host_of(e) for e in keep])
+    wd_text = wikidata_desc.load()  # filled by wikidata_desc.fetch() for rows earlier passes left in Other
     moved = Counter()
     for e in keep:
         h = host_of(e)

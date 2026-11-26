@@ -15,7 +15,7 @@
     "dist:mac": "tauri build --bundles dmg",
     "icons": "node scripts/generate-icons.mjs",
     "brand": "node scripts/apply-brand.mjs",
-    "test": "node --experimental-strip-types --test tests/**/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.9.1",
