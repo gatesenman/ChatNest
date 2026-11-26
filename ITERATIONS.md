@@ -92,6 +92,22 @@ A Windows 10/11 session of 0.2.0 showed the Add-an-app dialog peeking out from b
 
 A later Windows 11 pass (150% DPI, WebView2 151) showed three more things. Inactive tiles were destroyed, so coming back reloaded WhatsApp and badges could not arrive. Every awake tile now keeps its webview; only sleep or remove destroys it, and the selected one is brought back on top. Ctrl+1–9 inside a page are caught with a Windows keyboard hook while ChatNest is the foreground process, and the page script still reports them. Launching the exe again while the window is in the tray calls ShowWindow and SetForegroundWindow on the existing instance. The shell follows zh-CN when Windows does. Tauri 2.12 does not expose WebView2 profile names, so each tile still has its own user-data folder and browser process.
 
+## Polish — the shell while a page is opening
+
+The first screen is the logo, one sentence, and Add an app. Muted body text, a 46-character measure, and the same padding on a narrow window.
+
+![Empty](docs/iterations/12-empty.png)
+
+While a tile’s page has not answered yet, the pane shows that service’s icon, “Opening …”, and a spinner, instead of a blank sentence. The active tile is created first. If the page never reports back, the wait is 1.2 seconds, not four. Dialogs and the tile menu rise in; tiles and catalog cards move a pixel on hover. `prefers-reduced-motion` turns the motion off.
+
+![Opening](docs/iterations/12-loading.png)
+
+A load that reports `ERR_…` stays on this card, with Try again and Open in browser. A short page that says the browser cannot sign in (`ERR_BLOCKED`) uses the same card and tells you to open the site outside the window.
+
+![Did not load](docs/iterations/12-error.png)
+
+![Catalog](docs/iterations/12-catalog.png)
+
 Every catalog tile now uses a bundled full-color icon from that service (apple-touch icon, product PNG, or favicon), not a white glyph or a letter. Any website stores a copy of the site’s favicon when it is added, or a letter if the site has none.
 
 ### Still open

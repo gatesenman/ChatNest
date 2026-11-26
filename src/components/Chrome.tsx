@@ -294,9 +294,11 @@ export function Pane() {
         <div className="hero">
           <h1>{t("loadTitle", { name: tile.name })}</h1>
           <p>
-            {tile.lastError?.startsWith("ERR_")
-              ? t("loadBody", { code: tile.lastError })
-              : tile.lastError}
+            {tile.lastError === "ERR_BLOCKED"
+              ? t("loadBlocked", { name: tile.name })
+              : tile.lastError?.startsWith("ERR_")
+                ? t("loadBody", { code: tile.lastError })
+                : tile.lastError}
           </p>
           <div className="row">
             <button type="button" className="primary" onClick={() => void store.reloadTile(tile.id)}>
@@ -329,8 +331,10 @@ export function Pane() {
   }
   return (
     <section className="pane">
-      <div className="hero subtle">
+      <div className="hero subtle loading">
+        <ServiceIcon slug={tile.icon} catalogId={tile.catalogId} letter={tile.name} />
         <p>{t("opening", { name: tile.name })}</p>
+        <span className="spin" aria-hidden="true" />
       </div>
     </section>
   );

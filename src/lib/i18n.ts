@@ -52,6 +52,10 @@ const STR: Record<string, Record<Lang, string>> = {
     en: "The system webview reported {code}. ChatNest does not change the proxy, user agent, or TLS. Try again, or open it in your browser.",
     "zh-CN": "系统网页组件报告 {code}。ChatNest 没有改代理、用户代理或 TLS。可以重试，或用浏览器打开。",
   },
+  loadBlocked: {
+    en: "{name} will not sign in inside this window. Open it in your browser, or try again.",
+    "zh-CN": "{name} 拒绝在这个窗口里登录。请用浏览器打开，或再试一次。",
+  },
   tryAgain: { en: "Try again", "zh-CN": "重试" },
   openBrowser: { en: "Open in browser", "zh-CN": "在浏览器中打开" },
   previewBody: {

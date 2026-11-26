@@ -25,7 +25,8 @@ pub fn label(id: &str) -> String {
 }
 
 pub fn sync(app: &AppHandle) -> Result<(), String> {
-    let briefs = session::briefs(app);
+    let mut briefs = session::briefs(app);
+    briefs.sort_by_key(|tile| !tile.active);
     for tile in &briefs {
         // Keep every awake tile's webview. Closing it on blur reloads the page
         // and drops badges. Sleep and a removed tile are the only reasons to destroy one.
@@ -426,7 +427,7 @@ fn conceal(webview: &tauri::Webview) {
     });
 }
 
-const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var edge=/Microsoft Edge|连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_/i.test(text);if(coded&&(edge||node||text.length<5000))return coded[0];if(edge&&text.length<8000)return "ERR_FAILED";return "";}catch(e){return "";}})()"##;
+const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";var node=document.querySelector(".error-code,#error-code,#main-frame-error,.neterror,.interstitial-wrapper");var blob=(node&&node.innerText)||text;var coded=blob.match(/ERR_[A-Z0-9_]+/);var edge=/Microsoft Edge|连接不安全|您的连接不是专用连接|this site can.t be reached|your connection is not private|NET::ERR_/i.test(text);if(coded&&(edge||node||text.length<5000))return coded[0];if(edge&&text.length<8000)return "ERR_FAILED";if(text.length<2200&&/couldn.t sign you in|this browser or app may not be secure|browser is not supported|sign-in is not supported|不支持此浏览器|请使用浏览器打开/i.test(text))return "ERR_BLOCKED";return "";}catch(e){return "";}})()"##;
 
 fn classify_probe(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -480,7 +481,7 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
 
 fn arm_reveal(app: AppHandle, id: String) {
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(4));
+        std::thread::sleep(std::time::Duration::from_millis(1200));
         if session::release_hold(&app, &id) {
             layout(&app);
         }
