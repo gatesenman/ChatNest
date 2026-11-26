@@ -152,8 +152,8 @@ p { margin: 0; }
   left: calc((var(--tile-size) - var(--sidebar-w)) / 2);
   top: 50%;
   transform: translateY(-50%);
-  width: 3.5px;
-  height: 22px;
+  width: 4px;
+  height: 24px;
   border-radius: 0 4px 4px 0;
   background: var(--sb-accent);
 }
@@ -208,7 +208,7 @@ p { margin: 0; }
   place-items: center;
   font-size: 10px;
 }
-.moon svg { width: 11px; height: 11px; }
+.moon svg, .lock svg { width: 11px; height: 11px; }
 .moon { background: var(--sb-sleep); color: var(--sb-sleep-ink); }
 .lock { background: var(--sb-accent); color: var(--sb-accent-ink); font-size: 8px; }
 
@@ -444,7 +444,6 @@ p { margin: 0; }
   gap: 8px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
   z-index: 30;
-  max-height: calc(100vh - 24px);
   overflow: auto;
 }
 .menu button, .zoom-row button {

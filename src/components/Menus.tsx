@@ -20,12 +20,12 @@ export function TileMenu() {
   }, [tile?.id, tile?.name, tile?.url, tile?.emoji]);
   if (!snap || !menu || !tile) return null;
   const left = Math.min(menu.x, window.innerWidth - 280);
-  const top = Math.min(menu.y, window.innerHeight - 420);
+  const top = Math.max(8, Math.min(menu.y, window.innerHeight - 220));
   return (
     <div className="scrim clear" onMouseDown={store.closeMenu}>
       <form
         className="menu"
-        style={{ left, top }}
+        style={{ left, top, maxHeight: Math.max(220, window.innerHeight - top - 28) }}
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();

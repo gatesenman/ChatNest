@@ -98,6 +98,7 @@ export function Sidebar() {
               setDragId(null);
               setOverId(null);
             }}
+            onReorder={(from, to) => move(from, to)}
           />
         ))}
         <button type="button" className="tile add" aria-label="Add an app" title="Add an app" onClick={store.openCatalog}>
@@ -134,6 +135,7 @@ function TileButton({
   onDragEnd,
   onDragOver,
   onDrop,
+  onReorder,
 }: {
   tile: Tile;
   index: number;
@@ -145,6 +147,7 @@ function TileButton({
   onDragEnd: () => void;
   onDragOver: () => void;
   onDrop: () => void;
+  onReorder: (fromId: string, toId: string) => void;
 }) {
   const shortcut = index < 9 ? `Ctrl+${index + 1}. ` : "";
   const unread = tile.enabled && tile.unread > 0 ? `${tile.unread} unread. ` : "";
@@ -159,12 +162,32 @@ function TileButton({
         needsRing(tile.color) && "ring",
         dragOver && "drop",
       )}
+      data-tile-id={tile.id}
       style={{ ["--c" as string]: tile.color }}
       role="button"
       tabIndex={0}
       draggable
       aria-pressed={active}
       aria-label={label}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const origin = event.clientY;
+        const from = tile.id;
+        let target = from;
+        const movePointer = (ev: PointerEvent) => {
+          if (Math.abs(ev.clientY - origin) < 8) return;
+          const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-tile-id]");
+          const id = hit?.getAttribute("data-tile-id");
+          if (id) target = id;
+        };
+        const up = (ev: PointerEvent) => {
+          window.removeEventListener("pointermove", movePointer);
+          window.removeEventListener("pointerup", up);
+          if (Math.abs(ev.clientY - origin) >= 8 && target !== from) onReorder(from, target);
+        };
+        window.addEventListener("pointermove", movePointer);
+        window.addEventListener("pointerup", up);
+      }}
       onClick={onFocus}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -203,7 +226,9 @@ function TileButton({
       ) : null}
       {!tile.enabled ? (
         <span className="lock" aria-hidden="true">
-          ●
+          <svg viewBox="0 0 16 16">
+            <path fill="currentColor" d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7h1zm1.2 0h3.6V5a1.8 1.8 0 0 0-3.6 0v2z" />
+          </svg>
         </span>
       ) : null}
     </div>
