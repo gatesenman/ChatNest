@@ -130,3 +130,12 @@ Every catalog tile now uses a bundled full-color icon from that service (apple-t
 - Close-to-tray was implemented (hide tiles, then hide the window). A click on the 16×16 tray icon was not a reliable restore without a window manager.
 - macOS below 14 cannot keep two accounts of the same site apart. The Mac build is unsigned.
 - Some sites refuse to log in inside an embedded webview. Seller links are regional. There is no payment flow.
+
+## 0.3.0 – 0.3.5 (built on the box, tested on Sarah's Windows 11 PC, 150 % + 100 % monitors)
+
+- Pane fill: the tile is sized in physical pixels (x=floor(68·s), y=floor(40·s), to the exact right/bottom edge) on the UI thread inside the resize event, and every later layout is applied through `run_on_main_thread`, so a stale size can no longer land last. Selftest measures the child HWND against the client rect within ±1 px after grow, shrink, odd sizes, a 12-step drag burst (sampled mid-burst too), maximize, restore and a move to the 100 % monitor and back.
+- The selftest "no-main" bug: `get_webview_window("main")` returns None once child webviews exist; lookups now use `get_window`/`get_webview`.
+- Catalog: 195 services + Any website in 聊天/邮件/办公协作/社交/AI/电商与客服/其他 with Chinese names and search; bundled brand icons; skipped-app list in catalog-data.ts.
+- Per-tile network: system / direct / HTTP / HTTPS / SOCKS5 with optional login, saved per tile, password in Windows Credential Manager. 测试连接 shows the exit IP (several IP services raced in parallel).
+- 0.3.0/0.3.1 shipped without ACL entries for the new commands (the test button answered "not allowed by ACL"); the new network-dialog selftest step caught it, and a unit test now enforces it.
+- Tray menu in Chinese.
