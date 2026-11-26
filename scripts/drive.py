@@ -92,6 +92,7 @@ def launch(state: Path, theme: str = "classic", shot: str = "sidebar") -> subpro
             "CHATNEST_STATE": str(state),
             "CHATNEST_THEME": theme,
             "CHATNEST_SHOT": shot,
+            "CHATNEST_TICK_SECS": os.environ.get("CHATNEST_TICK_SECS", "20"),
         }
     )
     return subprocess.Popen(

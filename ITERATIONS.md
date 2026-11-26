@@ -8,7 +8,7 @@ The shell looked right, but a tile pointed at example.com drew only in the lower
 
 Cause: on Linux, Tauri does not position a child webview. It packs every webview into the main window’s vertical box, so the shell and the site each get half. Windows and macOS use a real child webview (`build_as_child`).
 
-Fix: on Linux each tile is a borderless window, transient for the main window, parked over the pane (x=68, y=40, 1212×760 on a 1280×800 window). Closing the main window hides those windows too. Focusing a tile focuses its window. Windows and macOS still use child webviews in device pixels.
+Fix: on Linux each tile is its own borderless window, parked over the pane (x=68, y=40, 1212×760 on a 1280×800 window). It is not a GTK transient, because that kept inactive tiles mapped. Closing the main window hides those windows first. Focusing a tile focuses its window. Windows and macOS still use child webviews in device pixels.
 
 Checked on Linux: example.com fills the pane, the sidebar stays clickable, and `xwininfo` shows `Example 1212x760+68+40`.
 
@@ -75,3 +75,22 @@ The gear opens General: launch at startup, close to tray, sleep minutes, and the
 With the trial date 40 days in the past and three tiles, the third tile is locked (the lock mark) and its unread count is left out of the window title. The first two keep running. Restoring the trial, or a `CHATNEST-PRO` key, turns them back on. State is the JSON file next to the profile folders; a second launch shows the same tiles, order, emoji, and unread count.
 
 ![Basic lock](docs/iterations/09-basic.png)
+
+## Round 10 — version 0.2.0 installer
+
+`brand.json` is now 0.2.0, and the Windows NSIS bundle rebuilt with cargo-xwin. The file is a PE32 Nullsoft installer, 1.80 MB, unsigned:
+
+`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.0_x64-setup.exe`
+
+No Windows 10/11 machine, no self-hosted worker, and no Wine were available here, so that installer was not launched. The GUI rounds above all ran on Linux WebKit under Xvfb. The Windows binary contains the child-webview path (per-tile user-data folder, DPI layout, tray, notifications, autostart); that path is compiled, not executed.
+
+### Still open
+
+- Service-worker `showNotification` is not wrapped. Page `Notification` is.
+- Memory restart was not observed. Linux WebKit processes often do not carry the profile path, so the 1 GB check has nothing to match.
+- Ctrl+= zoom did not change the saved zoom under Xvfb. Ctrl+1 did switch tiles with the same key path, so this looks like the keysym, and it still needs a real keyboard.
+- OS file drag into a chat was not synthesized. The tile disables the native download-style drag handler so an HTML5 drop can land.
+- Launch at startup was not toggled. The switch is in Settings and reports an error if the desktop session cannot write an autostart file.
+- Close-to-tray was implemented (hide tiles, then hide the window). A click on the 16×16 tray icon was not a reliable restore without a window manager.
+- macOS below 14 cannot keep two accounts of the same site apart. The Mac build is unsigned.
+- Some sites refuse to log in inside an embedded webview. Seller links are regional. There is no payment flow.
