@@ -111,7 +111,7 @@ const STR: Record<string, Record<Lang, string>> = {
   "group.messages": { en: "Chat", "zh-CN": "聊天" },
   "group.mail": { en: "Mail", "zh-CN": "邮件" },
   "group.work": { en: "Work", "zh-CN": "办公协作" },
-  "group.ai": { en: "AI", "zh-CN": "AI" },
+  "group.ai": { en: "AI", "zh-CN": "AI 助手" },
   "group.social": { en: "Social", "zh-CN": "社交" },
   "group.selling": { en: "Commerce & support", "zh-CN": "电商与客服" },
   "group.video": { en: "Video", "zh-CN": "视频与直播" },

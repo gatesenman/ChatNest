@@ -435,3 +435,4 @@ mps.gov.cn|Ministry of Public Security|公安部
 my.gov.ir|My.gov.ir|伊朗政务服务
 app.google|Google Apps|Google 应用
 unisa.ac.za|UNISA|南非大学
+skypeforbusiness.com|Skype for Business|Skype for Business
