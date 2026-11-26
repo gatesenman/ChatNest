@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CATALOG, GROUPS, type CatalogGroup } from "../lib/catalog.ts";
+import { CATALOG, GROUPS, displayHint, displayName, matches, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
@@ -11,7 +11,7 @@ const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#11111
 
 export function Catalog() {
   const store = useStore();
-  const { t } = useT();
+  const { t, lang } = useT();
   const snap = store.snap;
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<CatalogGroup | "all">("all");
@@ -28,8 +28,7 @@ export function Catalog() {
   const needle = query.trim().toLowerCase();
   const items = CATALOG.filter((entry) => {
     if (group !== "all" && entry.group !== group) return false;
-    if (!needle) return true;
-    return `${entry.name} ${entry.keywords} ${entry.group}`.toLowerCase().includes(needle);
+    return matches(entry, needle);
   });
   return (
     <div className="scrim" onMouseDown={store.closeOverlay}>
@@ -115,6 +114,8 @@ export function Catalog() {
                   key={entry.id}
                   type="button"
                   className="card"
+                  data-catalog-id={entry.id}
+                  title={entry.url}
                   onClick={() => {
                     if (entry.custom) {
                       setCustom(true);
@@ -127,10 +128,14 @@ export function Catalog() {
                     className={cx("mark", iconSource(entry.icon, entry.id) && "has-icon", !iconSource(entry.icon, entry.id) && needsRing(entry.color) && "ring")}
                     style={iconSource(entry.icon, entry.id) ? undefined : { background: entry.color }}
                   >
-                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={entry.name} />}
+                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} />}
                   </span>
-                  <span className="card-name">{entry.name}</span>
-                  {entry.hint ? <span className="hint">{entry.hint}</span> : <span className="hint">{t(`group.${entry.group}`)}</span>}
+                  <span className="card-name">{displayName(entry, lang)}</span>
+                  {displayHint(entry, lang) ? (
+                    <span className="hint">{displayHint(entry, lang)}</span>
+                  ) : (
+                    <span className="hint">{lang === "zh-CN" && entry.nameZh ? entry.name : t(`group.${entry.group}`)}</span>
+                  )}
                   {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
                 </button>
               );
