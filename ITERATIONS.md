@@ -84,6 +84,14 @@ With the trial date 40 days in the past and three tiles, the third tile is locke
 
 No Windows 10/11 machine, no self-hosted worker, and no Wine were available here, so that installer was not launched. The GUI rounds above all ran on Linux WebKit under Xvfb. The Windows binary contains the child-webview path (per-tile user-data folder, DPI layout, tray, notifications, autostart); that path is compiled, not executed.
 
+## 0.2.1 — dialogs sit above the page, and tiles use the real icons
+
+A Windows 10/11 session of 0.2.0 showed the Add-an-app dialog peeking out from behind the WebView2 child. Hiding that child is not enough: the HWND stays in the compositor. While a catalog, settings, menu, plan, or swap dialog is open, and while a tile is showing its own error card, the page is moved to a 1×1 rectangle off the window and hidden. Closing the dialog puts it back. Checked on Linux: the catalog covers the page, and the page is gone until the dialog closes.
+
+`chat.deepseek.com` failed with `ERR_SSL_PROTOCOL_ERROR`. ChatNest does not set a user agent, proxy, or TLS flag, so that handshake is the system webview’s. The Edge error sheet is replaced by “DeepSeek did not load”, with Try again and Open in browser. A lab page that prints `ERR_SSL_PROTOCOL_ERROR` on its own line took the same path.
+
+Every catalog tile now uses a bundled full-color icon from that service (apple-touch icon, product PNG, or favicon), not a white glyph or a letter. Any website stores a copy of the site’s favicon when it is added, or a letter if the site has none.
+
 ### Still open
 
 - Service-worker `showNotification` is not wrapped. Page `Notification` is.

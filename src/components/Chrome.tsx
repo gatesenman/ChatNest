@@ -6,6 +6,7 @@ import { aggregateUnread, formatBadge, needsRing } from "../lib/logic.ts";
 import { findTheme } from "../lib/themes.ts";
 import { useStore } from "../state.tsx";
 import type { Tile } from "../lib/types.ts";
+import { iconSource } from "../lib/brands.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 
 export function Logo({ size = 30 }: { size?: number }) {
@@ -72,7 +73,7 @@ export function Sidebar() {
       <button
         type="button"
         className="brand"
-        title={`${theme.label} · ${theme.feel}. Click to switch theme.`}
+        aria-label={`${theme.label}. ${theme.feel}. Click to switch theme.`}
         onClick={() => void store.cycleTheme()}
       >
         <Logo />
@@ -101,7 +102,7 @@ export function Sidebar() {
             onReorder={(from, to) => move(from, to)}
           />
         ))}
-        <button type="button" className="tile add" aria-label="Add an app" title="Add an app" onClick={store.openCatalog}>
+        <button type="button" className="tile add" aria-label="Add an app" onClick={store.openCatalog}>
           <span className="plus">+</span>
         </button>
       </div>
@@ -111,12 +112,11 @@ export function Sidebar() {
           className={cx("dock-btn", store.paused && "on")}
           aria-pressed={store.paused}
           aria-label={store.paused ? "Resume notifications" : "Pause everything"}
-          title={store.paused ? "Resume notifications" : "Pause everything"}
           onClick={() => void store.pause("toggle")}
         >
           <PauseIcon />
         </button>
-        <button type="button" className="dock-btn" aria-label="Settings" title="Settings" onClick={() => store.openSettings("general")}>
+        <button type="button" className="dock-btn" aria-label="Settings" onClick={() => store.openSettings("general")}>
           <GearIcon />
         </button>
       </div>
@@ -156,10 +156,11 @@ function TileButton({
     <div
       className={cx(
         "tile",
+        iconSource(tile.icon, tile.catalogId) && "has-icon",
         active && "active",
         tile.sleeping && tile.enabled && "sleep",
         !tile.enabled && "locked",
-        needsRing(tile.color) && "ring",
+        !iconSource(tile.icon, tile.catalogId) && needsRing(tile.color) && "ring",
         dragOver && "drop",
       )}
       data-tile-id={tile.id}
@@ -214,7 +215,7 @@ function TileButton({
         onDrop();
       }}
     >
-      <ServiceIcon slug={tile.icon} letter={tile.name} />
+      <ServiceIcon slug={tile.icon} catalogId={tile.catalogId} letter={tile.name} />
       {tile.enabled && tile.unread > 0 ? <span className="badge">{formatBadge(tile.unread)}</span> : null}
       {tile.emoji ? <span className="tag">{tile.emoji}</span> : null}
       {tile.enabled && tile.sleeping ? (
@@ -287,11 +288,16 @@ export function Pane() {
     return (
       <section className="pane">
         <div className="hero">
-          <h1>Couldn’t open {tile.name}</h1>
+          <h1>{tile.name} did not load</h1>
           <p>{tile.lastError}</p>
-          <button type="button" className="primary" onClick={() => void store.restartTile(tile.id)}>
-            Try again
-          </button>
+          <div className="row">
+            <button type="button" className="primary" onClick={() => void store.reloadTile(tile.id)}>
+              Try again
+            </button>
+            <button type="button" className="ghost" onClick={() => void store.openExternal(tile.url)}>
+              Open in browser
+            </button>
+          </div>
         </div>
       </section>
     );

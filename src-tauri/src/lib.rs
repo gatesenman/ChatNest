@@ -1,3 +1,4 @@
+mod favicon;
 mod logic;
 mod model;
 mod session;
@@ -92,7 +93,8 @@ pub fn run() {
             reload_tile,
             restart_tile,
             open_external,
-            report_tile
+            report_tile,
+            cache_site_icon
         ])
         .build(tauri::generate_context!())
         .expect("failed to start ChatNest")
@@ -290,8 +292,9 @@ async fn restore_trial(app: tauri::AppHandle) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-fn set_overlay(app: tauri::AppHandle, open: bool) {
+async fn set_overlay(app: tauri::AppHandle, open: bool) {
     session::set_overlay(&app, open);
+    // Child webviews sit above this HTML. Move them away before the dialog is covered.
     tiles::layout(&app);
 }
 
@@ -304,6 +307,11 @@ fn reload_tile(app: tauri::AppHandle, id: String) {
 async fn restart_tile(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
     tiles::restart(&app, &id)?;
     Ok(session::publish(&app))
+}
+
+#[tauri::command]
+async fn cache_site_icon(url: String) -> Result<Option<String>, String> {
+    favicon::cache_site_icon(url).await
 }
 
 #[tauri::command]

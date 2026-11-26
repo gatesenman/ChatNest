@@ -65,7 +65,7 @@ function entry(
   name: string,
   url: string,
   color: string,
-  icon: string,
+  _icon: string,
   group: CatalogGroup,
   keepAwake: boolean,
   quiet: boolean,
@@ -73,7 +73,7 @@ function entry(
   hint?: string,
   custom?: boolean,
 ): CatalogEntry {
-  return { id, name, url, color, icon, group, keepAwake, quiet, keywords, hint, custom };
+  return { id, name, url, color, icon: custom ? "" : id, group, keepAwake, quiet, keywords, hint, custom };
 }
 
 export function findCatalog(id: string): CatalogEntry | undefined {

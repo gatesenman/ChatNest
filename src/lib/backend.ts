@@ -38,6 +38,7 @@ export type Backend = {
   reloadTile(id: string): Promise<void>;
   restartTile(id: string): Promise<Snapshot>;
   openExternal(url: string): Promise<void>;
+  cacheSiteIcon(url: string): Promise<string | null>;
   on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
 };
 
@@ -145,6 +146,9 @@ class BrowserBackend implements Backend {
     return this.commit(restoreTrial(this.model, Date.now()));
   }
   async setOverlay() {}
+  async cacheSiteIcon() {
+    return null;
+  }
   async reloadTile() {}
   async restartTile(id: string) {
     return this.updateTile(id, { sleeping: false });
@@ -233,6 +237,10 @@ class DesktopBackend implements Backend {
   async openExternal(url: string) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("open_external", { url });
+  }
+  async cacheSiteIcon(url: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string | null>("cache_site_icon", { url });
   }
   async on(event: string, callback: (payload: unknown) => void) {
     const { listen } = await import("@tauri-apps/api/event");

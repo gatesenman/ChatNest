@@ -1,6 +1,6 @@
 [package]
 name = "chatnest"
-version = "0.2.0"
+version = "0.2.1"
 description = "All your chats in one light window."
 authors = ["ChatNest"]
 edition = "2021"
@@ -29,6 +29,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 open = "5"
 url = "2"
 log = "0.4"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "http2"] }
+base64 = "0.22"
 
 [profile.release]
 opt-level = "s"

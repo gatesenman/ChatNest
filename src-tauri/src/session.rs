@@ -1,6 +1,6 @@
 #![allow(unused_variables)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -26,6 +26,8 @@ pub struct Session {
     pub dirty: bool,
     pub quitting: bool,
     pub overlay: bool,
+    /// Tiles whose page is not allowed on screen yet (first load, or a retry).
+    pub holding: HashSet<String>,
     pub shot: Option<String>,
     pub autostart_error: Option<String>,
     last_payload: HashMap<String, (String, i64)>,
@@ -82,6 +84,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             dirty: true,
             quitting: false,
             overlay: false,
+            holding: HashSet::new(),
             shot,
             autostart_error: None,
             last_payload: HashMap::new(),
@@ -209,6 +212,19 @@ pub fn set_overlay(app: &AppHandle, open: bool) {
     lock().overlay = open;
 }
 
+pub fn hold(app: &AppHandle, id: &str) {
+    lock().holding.insert(id.to_string());
+}
+
+/// Drops the hold. True when this tile was actually waiting.
+pub fn release_hold(app: &AppHandle, id: &str) -> bool {
+    lock().holding.remove(id)
+}
+
+pub fn is_held(app: &AppHandle, id: &str) -> bool {
+    lock().holding.contains(id)
+}
+
 pub fn is_quitting(app: &AppHandle) -> bool {
     lock().quitting
 }
@@ -237,6 +253,7 @@ pub struct TileBrief {
     pub sleeping: bool,
     pub keep_awake: bool,
     pub active: bool,
+    pub failed: bool,
 }
 
 pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
@@ -257,6 +274,7 @@ pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
             sleeping: tile.sleeping,
             keep_awake: tile.keep_awake,
             active: active.as_deref() == Some(tile.id.as_str()),
+            failed: tile.last_error.is_some(),
         })
         .collect()
 }
@@ -299,12 +317,16 @@ pub fn mark_error(app: &AppHandle, id: &str, message: String) {
     }
 }
 
-pub fn clear_error(app: &AppHandle, id: &str) {
+pub fn clear_error(app: &AppHandle, id: &str) -> bool {
     let mut session = lock();
-    if let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) {
-        if tile.last_error.take().is_some() {
-            session.dirty = true;
-        }
+    let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) else {
+        return false;
+    };
+    if tile.last_error.take().is_some() {
+        session.dirty = true;
+        true
+    } else {
+        false
     }
 }
 
@@ -487,7 +509,6 @@ pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
     }
     tile.sleeping = false;
     tile.last_used = now;
-    tile.last_error = None;
     session.model.active_id = Some(id.to_string());
     session.overlay = false;
     session.dirty = true;

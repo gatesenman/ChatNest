@@ -228,7 +228,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       addCustom: async (input) => {
         try {
-          const result = await backend.addTile(input);
+          let icon = input.icon;
+          if (!icon && snap.desktop) {
+            icon = (await backend.cacheSiteIcon(input.url)) ?? "";
+          }
+          const result = await backend.addTile({ ...input, icon });
           apply(result.snapshot);
           setOverlay(null);
           if (result.limited) setSwapId(result.tileId);

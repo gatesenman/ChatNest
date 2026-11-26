@@ -21,6 +21,7 @@ fn main() {
             "restart_tile",
             "open_external",
             "report_tile",
+            "cache_site_icon",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

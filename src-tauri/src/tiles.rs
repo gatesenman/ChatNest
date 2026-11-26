@@ -2,10 +2,18 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::{
-    webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder},
+    webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Rect,
     WebviewUrl,
 };
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+)))]
+use tauri::webview::WebviewBuilder;
 use url::Url;
 
 use crate::logic::profile_bytes;
@@ -62,6 +70,8 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
         let _ = set_zoom(app, id, tile.zoom);
         return Ok(());
     }
+    // Keep the new page off the shell until we know it is a real document.
+    session::hold(app, id);
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "The main window is not open.".to_string())?;
@@ -91,10 +101,11 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     match result {
         Ok(()) => {
-            session::clear_error(app, id);
+            arm_reveal(app.clone(), id.to_string());
             Ok(())
         }
         Err(error) => {
+            let _ = session::release_hold(app, id);
             session::mark_error(app, id, error.clone());
             let _ = app.emit(
                 "tile-status",
@@ -143,8 +154,7 @@ fn ensure_child(
         .on_page_load(move |webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.set_zoom(zoom);
-                session::clear_error(&app_page, &id_page);
-                let _ = app_page.emit("tile-status", serde_json::json!({ "id": id_page, "status": "ready" }));
+                note_finished(&app_page, &id_page, payload.url());
             }
         })
         .on_download(move |webview, event| handle_download(&webview, event))
@@ -156,6 +166,10 @@ fn ensure_child(
         .add_child(builder, position, size)
         .map_err(|error| error.to_string())?;
     let _ = set_zoom(app, id, tile.zoom);
+    // add_child shows the HWND immediately. Park it before the first paint can cover the shell.
+    if let Some(webview) = app.get_webview(&label(id)) {
+        conceal(&webview);
+    }
     Ok(())
 }
 
@@ -186,14 +200,13 @@ fn ensure_satellite(
     let zoom = tile.zoom;
     let app_popup = app.clone();
     let directory_popup = directory.clone();
-    let show = tile.active && tile.enabled && !tile.sleeping;
     let built = tauri::WebviewWindowBuilder::new(app, label(id), WebviewUrl::External(url))
         .title(&tile.name)
         .decorations(false)
         .skip_taskbar(true)
         .resizable(false)
         .focused(false)
-        .visible(show)
+        .visible(false)
         .shadow(false)
         .inner_size(width as f64, height as f64)
         .position(x as f64, y as f64)
@@ -209,9 +222,8 @@ fn ensure_satellite(
         })
         .on_page_load(move |webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
-                let _ = webview.as_ref().set_zoom(zoom);
-                session::clear_error(&app_page, &id_page);
-                let _ = app_page.emit("tile-status", serde_json::json!({ "id": id_page, "status": "ready" }));
+                let _ = webview.set_zoom(zoom);
+                note_finished(&app_page, &id_page, payload.url());
             }
         })
         .on_download(|webview, event| handle_download(&webview, event))
@@ -299,9 +311,20 @@ pub fn close(app: &AppHandle, id: &str) {
 }
 
 pub fn reload(app: &AppHandle, id: &str) {
-    if let Some(webview) = app.get_webview(&label(id)) {
-        let _ = webview.eval("location.reload()");
+    let _ = session::clear_error(app, id);
+    if app.get_webview(&label(id)).is_none() {
+        let _ = ensure(app, id);
+    } else {
+        session::hold(app, id);
+        if let Some(tile) = session::brief(app, id) {
+            if let (Some(webview), Ok(literal)) = (app.get_webview(&label(id)), serde_json::to_string(&tile.url)) {
+                let _ = webview.eval(format!("location.replace({literal})"));
+            }
+        }
+        arm_reveal(app.clone(), id.to_string());
     }
+    layout(app);
+    let _ = session::publish(app);
 }
 
 pub fn restart(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -326,7 +349,15 @@ pub fn layout(app: &AppHandle) {
     let visible = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
     let overlay = session::overlay_open(app);
     for tile in session::briefs(app) {
-        let show = visible && !overlay && tile.active && tile.enabled && !tile.sleeping;
+        // A child webview is a native window above the shell. Any dialog, menu, or
+        // error card has to move that window out of the way, not merely paint over it.
+        let show = visible
+            && !overlay
+            && !session::is_held(app, &tile.id)
+            && tile.active
+            && tile.enabled
+            && !tile.sleeping
+            && !tile.failed;
         #[cfg(any(
             target_os = "linux",
             target_os = "dragonfly",
@@ -342,7 +373,8 @@ pub fn layout(app: &AppHandle) {
                     let _ = satellite.set_size(PhysicalSize::new(width, height));
                     let _ = satellite.show();
                 } else {
-                    // Unmap it. Leaving it mapped stacks every tile on the same rectangle.
+                    // Unmap it, and park it off-screen in case the window manager leaves it mapped.
+                    let _ = satellite.set_position(PhysicalPosition::new(-8000, -8000));
                     let _ = satellite.hide();
                 }
                 continue;
@@ -359,9 +391,82 @@ pub fn layout(app: &AppHandle) {
             });
             let _ = webview.show();
         } else {
-            let _ = webview.hide();
+            conceal(&webview);
         }
     }
+}
+
+/// WebView2's IsVisible flag does not always take a child HWND out of the compositor.
+/// A 1×1 rectangle off the parent window cannot cover a dialog even when hide is ignored.
+fn conceal(webview: &tauri::Webview) {
+    let _ = webview.set_bounds(Rect {
+        position: LogicalPosition::new(-8000.0, -8000.0).into(),
+        size: LogicalSize::new(1.0, 1.0).into(),
+    });
+    let _ = webview.hide();
+}
+
+const LOAD_PROBE: &str = r##"(function(){try{var text=(document.body&&document.body.innerText)||"";var lines=text.split(/\n/).map(function(line){return line.trim();});var own=lines.filter(function(line){return /^ERR_[A-Z0-9_]+$/.test(line);})[0];if(own&&text.length<4000&&lines.length<40)return own;var node=document.querySelector(".error-code,#error-code");if(node){var coded=(node.textContent||"").match(/ERR_[A-Z0-9_]+/);if(coded)return coded[0];}if(document.querySelector("#main-frame-error,.neterror,.interstitial-wrapper")){var coded2=text.match(/ERR_[A-Z0-9_]+/);return coded2?coded2[0]:"ERR_FAILED";}var proto=location.protocol||"";if(proto==="chrome-error:"||proto==="edge:")return "ERR_FAILED";return "";}catch(e){return "";}})()"##;
+
+fn classify_probe(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let value = if trimmed.starts_with('"') {
+        serde_json::from_str::<String>(trimmed).unwrap_or_default()
+    } else if trimmed.is_empty() || trimmed == "null" {
+        String::new()
+    } else {
+        trimmed.trim_matches('"').to_string()
+    };
+    value.starts_with("ERR_").then_some(value)
+}
+
+fn friendly_load_error(code: &str) -> String {
+    format!(
+        "The system webview reported {code}. ChatNest does not set a custom user agent, proxy, or TLS option, so this is the connection itself."
+    )
+}
+
+fn note_finished(app: &AppHandle, id: &str, url: &Url) {
+    let scheme = url.scheme();
+    if scheme == "chrome-error" || scheme == "edge" {
+        settle_probe(app, id, "\"ERR_FAILED\"".into());
+        return;
+    }
+    let Some(webview) = app.get_webview(&label(id)) else {
+        settle_probe(app, id, "\"\"".into());
+        return;
+    };
+    let app_probe = app.clone();
+    let id_probe = id.to_string();
+    if webview
+        .eval_with_callback(LOAD_PROBE, move |raw| settle_probe(&app_probe, &id_probe, raw))
+        .is_err()
+    {
+        settle_probe(app, id, "\"\"".into());
+    }
+}
+
+fn settle_probe(app: &AppHandle, id: &str, raw: String) {
+    let held = session::release_hold(app, id);
+    let changed = if let Some(code) = classify_probe(&raw) {
+        session::mark_error(app, id, friendly_load_error(&code));
+        true
+    } else {
+        session::clear_error(app, id)
+    };
+    if held || changed {
+        layout(app);
+        let _ = session::publish(app);
+    }
+}
+
+fn arm_reveal(app: AppHandle, id: String) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        if session::release_hold(&app, &id) {
+            layout(&app);
+        }
+    });
 }
 
 fn content_logical(window: &tauri::WebviewWindow) -> (LogicalPosition<f64>, LogicalSize<f64>) {
@@ -476,4 +581,17 @@ fn linux_mentions(pid: u32, needle: &str) -> bool {
     let command = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
     let environment = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
     String::from_utf8_lossy(&command).contains(needle) || String::from_utf8_lossy(&environment).contains(needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_probe;
+
+    #[test]
+    fn probe_reads_an_edge_error_code() {
+        assert_eq!(classify_probe("\"ERR_SSL_PROTOCOL_ERROR\"").as_deref(), Some("ERR_SSL_PROTOCOL_ERROR"));
+        assert_eq!(classify_probe("\"\""), None);
+        assert_eq!(classify_probe("null"), None);
+        assert_eq!(classify_probe("\"hello\""), None);
+    }
 }

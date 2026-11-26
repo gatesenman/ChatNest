@@ -3,6 +3,7 @@ import { CATALOG, GROUPS, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
+import { iconSource } from "../lib/brands.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
@@ -120,8 +121,11 @@ export function Catalog() {
                     void store.addFromCatalog(entry.id);
                   }}
                 >
-                  <span className={cx("mark", needsRing(entry.color) && "ring")} style={{ background: entry.color }}>
-                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} letter={entry.name} />}
+                  <span
+                    className={cx("mark", iconSource(entry.icon, entry.id) && "has-icon", !iconSource(entry.icon, entry.id) && needsRing(entry.color) && "ring")}
+                    style={iconSource(entry.icon, entry.id) ? undefined : { background: entry.color }}
+                  >
+                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={entry.name} />}
                   </span>
                   <span className="card-name">{entry.name}</span>
                   {entry.hint ? <span className="hint">{entry.hint}</span> : <span className="hint">{entry.group}</span>}

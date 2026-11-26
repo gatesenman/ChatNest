@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cache-site-icon"
+description = "Enables the cache_site_icon command without any pre-configured scope."
+commands.allow = ["cache_site_icon"]
+
+[[permission]]
+identifier = "deny-cache-site-icon"
+description = "Denies the cache_site_icon command without any pre-configured scope."
+commands.deny = ["cache_site_icon"]

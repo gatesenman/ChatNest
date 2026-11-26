@@ -38,6 +38,7 @@
     "allow-reload-tile",
     "allow-restart-tile",
     "allow-open-external",
-    "allow-report-tile"
+    "allow-report-tile",
+    "allow-cache-site-icon"
   ]
 }

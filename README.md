@@ -70,7 +70,7 @@ A Linux host can also cross-build the unsigned NSIS package with `cargo-xwin`:
 npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-That produces `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.0_x64-setup.exe`. The installer is about 1.8 MB and is not code-signed.
+That produces `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.1_x64-setup.exe`. The installer is about 2 MB and is not code-signed.
 
 On Windows the NSIS script uses the WebView2 **download bootstrapper**, so the installer itself stays small and the runtime is fetched if the PC does not already have it.
 
@@ -164,7 +164,7 @@ Linux 上也可以用 `cargo-xwin` 交叉打出未签名的 NSIS 包：
 npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-产物在 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.0_x64-setup.exe`。安装包大约 1.8 MB，没有代码签名。
+产物在 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.1_x64-setup.exe`。安装包大约 2 MB，没有代码签名。
 
 Windows 的 NSIS 使用 WebView2 **下载引导程序**：安装包本身保持较小，若电脑还没有运行时再下载。
 

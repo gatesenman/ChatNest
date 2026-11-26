@@ -245,8 +245,9 @@ export function SettingsDialog() {
               <p>{BRAND.description}</p>
               <p>Version {BRAND.version}. No account. Tiles, settings, and each site’s cookies live in this computer’s app data.</p>
               <p>
-                Built with Tauri 2 so Windows uses the system WebView2 and Mac uses WebKit. Service marks that Simple Icons publishes under
-                CC0 are used for those tiles. Other tiles use an original letter. {BRAND.name} is not affiliated with those services.
+                Built with Tauri 2 so Windows uses the system WebView2 and Mac uses WebKit. Each app tile uses that service’s own icon,
+                saved in the app. A website you add keeps a copy of its favicon, or a letter if the site has none. {BRAND.name} is not
+                affiliated with those services.
               </p>
               <p className="muted">Drag photos and files straight into a chat. The site receives the drop; {BRAND.name} does not upload it.</p>
             </>

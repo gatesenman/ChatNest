@@ -145,6 +145,8 @@ p { margin: 0; }
   padding: 0;
 }
 .tile .glyph { width: 22px; height: 22px; }
+.tile .brand-icon { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.tile.has-icon { background: transparent; }
 .tile .letter { font-weight: 700; font-size: 16px; }
 .tile.active::before {
   content: "";
@@ -158,7 +160,7 @@ p { margin: 0; }
   background: var(--sb-accent);
 }
 .tile.sleep { background: color-mix(in srgb, var(--c) 35%, var(--sb-blend)); }
-.tile.sleep .glyph, .tile.sleep .letter { opacity: 0.45; }
+.tile.sleep .glyph, .tile.sleep .letter, .tile.sleep .brand-icon { opacity: 0.45; }
 .tile.locked { background: var(--sb-sleep); color: var(--sb-sleep-ink); }
 .tile.ring { box-shadow: inset 0 0 0 1px var(--sb-line); }
 .tile.drop { outline: 2px solid var(--sb-accent); }
@@ -343,6 +345,8 @@ p { margin: 0; }
   place-items: center;
 }
 .mark .glyph { width: 18px; height: 18px; }
+.mark .brand-icon { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.mark.has-icon { background: transparent; }
 .mark.ring { box-shadow: inset 0 0 0 1px var(--sb-line); }
 .card-name { font-weight: 650; }
 .hint, .count { color: var(--muted); font-size: 12px; }
