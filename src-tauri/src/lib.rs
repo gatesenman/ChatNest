@@ -42,15 +42,16 @@ pub fn run() {
                     let to_tray = session::close_to_tray(&handle) && !session::is_quitting(&handle);
                     if to_tray {
                         api.prevent_close();
-                        session::set_overlay(&handle, true);
-                        tiles::layout(&handle);
-                        session::set_overlay(&handle, false);
                         let _ = watched.hide();
+                        tiles::layout(&handle);
                     } else {
                         session::set_quitting(&handle, true);
                     }
                 }
-                if matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
+                if matches!(
+                    event,
+                    WindowEvent::Resized(_) | WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. }
+                ) {
                     tiles::layout(&handle);
                 }
             });

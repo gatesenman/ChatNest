@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::{
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, WebviewUrl,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Rect,
+    WebviewUrl,
 };
 use url::Url;
 
@@ -33,7 +34,24 @@ pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
     ensure(app, id)?;
     present(app);
     layout(app);
+    if let Some(satellite) = app.get_webview_window(&label(id)) {
+        let _ = satellite.set_focus();
+    }
     Ok(())
+}
+
+fn tile_script(id: &str, token: &str) -> String {
+    include_str!("inject.js")
+        .replace("__CHATNEST_ID__", id)
+        .replace("__CHATNEST_TOKEN__", token)
+}
+
+fn permission_response(kind: tauri::webview::PermissionKind) -> tauri::webview::PermissionResponse {
+    use tauri::webview::{PermissionKind, PermissionResponse};
+    match kind {
+        PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::Notifications => PermissionResponse::Allow,
+        _ => PermissionResponse::Default,
+    }
 }
 
 pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -49,10 +67,61 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
         .ok_or_else(|| "The main window is not open.".to_string())?;
     let url = Url::parse(&tile.url).map_err(|error| error.to_string())?;
     let directory = session::profile_dir(app, id)?;
+    let result = {
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "dragonfly",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd"
+        ))]
+        {
+            ensure_satellite(app, &window, id, &tile, url, directory)
+        }
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "dragonfly",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd"
+        )))]
+        {
+            ensure_child(app, &window, id, &tile, url, directory)
+        }
+    };
+    match result {
+        Ok(()) => {
+            session::clear_error(app, id);
+            Ok(())
+        }
+        Err(error) => {
+            session::mark_error(app, id, error.clone());
+            let _ = app.emit(
+                "tile-status",
+                serde_json::json!({ "id": id, "status": "error", "message": error }),
+            );
+            Err(format!("Couldn't open this page. {error}"))
+        }
+    }
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+)))]
+fn ensure_child(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    id: &str,
+    tile: &session::TileBrief,
+    url: Url,
+    directory: std::path::PathBuf,
+) -> Result<(), String> {
     let bytes = profile_bytes(id);
-    let script = include_str!("inject.js")
-        .replace("__CHATNEST_ID__", id)
-        .replace("__CHATNEST_TOKEN__", &tile.token);
+    let script = tile_script(id, &tile.token);
     let app_title = app.clone();
     let id_title = id.to_string();
     let app_page = app.clone();
@@ -69,56 +138,94 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
         .zoom_hotkeys_enabled(false)
         .devtools(cfg!(debug_assertions))
         .on_document_title_changed(move |_webview, title| {
-            let effect = session::handle_title(&app_title, &id_title, &title);
-            dispatch(app_title.clone(), effect);
+            dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
         .on_page_load(move |webview, payload| {
-            match payload.event() {
-                PageLoadEvent::Started => {
-                    let _ = app_page.emit(
-                        "tile-status",
-                        serde_json::json!({ "id": id_page, "status": "loading" }),
-                    );
-                }
-                PageLoadEvent::Finished => {
-                    let _ = webview.set_zoom(zoom);
-                    session::clear_error(&app_page, &id_page);
-                    let _ = app_page.emit(
-                        "tile-status",
-                        serde_json::json!({ "id": id_page, "status": "ready" }),
-                    );
-                }
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = webview.set_zoom(zoom);
+                session::clear_error(&app_page, &id_page);
+                let _ = app_page.emit("tile-status", serde_json::json!({ "id": id_page, "status": "ready" }));
             }
         })
         .on_download(move |webview, event| handle_download(&webview, event))
         .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes))
-        .on_permission_request(|_webview, kind| {
-            use tauri::webview::{PermissionKind, PermissionResponse};
-            match kind {
-                PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::Notifications => {
-                    PermissionResponse::Allow
-                }
-                _ => PermissionResponse::Default,
-            }
-        });
-    let (position, size) = content_rect(&window);
+        .on_permission_request(|_webview, kind| permission_response(kind));
+    let (position, size) = content_logical(window);
     let parent = window.as_ref().window();
-    match parent.add_child(builder, position, size) {
-        Ok(webview) => {
-            let _ = webview.set_zoom(tile.zoom);
-            session::clear_error(app, id);
-            Ok(())
-        }
-        Err(error) => {
-            let message = error.to_string();
-            session::mark_error(app, id, message.clone());
-            let _ = app.emit(
-                "tile-status",
-                serde_json::json!({ "id": id, "status": "error", "message": message }),
-            );
-            Err(format!("Couldn't open this page. {error}"))
-        }
-    }
+    parent
+        .add_child(builder, position, size)
+        .map_err(|error| error.to_string())?;
+    let _ = set_zoom(app, id, tile.zoom);
+    Ok(())
+}
+
+/// Linux packs child webviews into the main window's vertical box, so the page only
+/// receives the leftover half. A borderless window parked over the pane avoids that.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn ensure_satellite(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    id: &str,
+    tile: &session::TileBrief,
+    url: Url,
+    directory: std::path::PathBuf,
+) -> Result<(), String> {
+    let bytes = profile_bytes(id);
+    let script = tile_script(id, &tile.token);
+    let (x, y, width, height) = pane_screen(window);
+    let app_title = app.clone();
+    let id_title = id.to_string();
+    let app_page = app.clone();
+    let id_page = id.to_string();
+    let zoom = tile.zoom;
+    let app_popup = app.clone();
+    let directory_popup = directory.clone();
+    let show = tile.active && tile.enabled && !tile.sleeping;
+    let built = tauri::WebviewWindowBuilder::new(app, label(id), WebviewUrl::External(url))
+        .title(&tile.name)
+        .decorations(false)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .visible(show)
+        .shadow(false)
+        .inner_size(width as f64, height as f64)
+        .position(x as f64, y as f64)
+        .initialization_script(&script)
+        .data_directory(directory)
+        .data_store_identifier(bytes)
+        .disable_drag_drop_handler()
+        .enable_clipboard_access()
+        .zoom_hotkeys_enabled(false)
+        .devtools(cfg!(debug_assertions))
+        .transient_for(window)
+        .map_err(|error| error.to_string())?
+        .on_document_title_changed(move |_webview, title| {
+            dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
+        })
+        .on_page_load(move |webview, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = webview.as_ref().set_zoom(zoom);
+                session::clear_error(&app_page, &id_page);
+                let _ = app_page.emit("tile-status", serde_json::json!({ "id": id_page, "status": "ready" }));
+            }
+        })
+        .on_download(|webview, event| handle_download(&webview, event))
+        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes))
+        .on_permission_request(|_webview, kind| permission_response(kind))
+        .build()
+        .map_err(|error| error.to_string())?;
+    // position() above is logical. Pin the satellite in physical screen pixels.
+    let _ = built.set_position(PhysicalPosition::new(x, y));
+    let _ = built.set_size(PhysicalSize::new(width, height));
+    let _ = set_zoom(app, id, tile.zoom);
+    Ok(())
 }
 
 fn open_popup<R: tauri::Runtime>(
@@ -174,6 +281,10 @@ fn handle_download<R: tauri::Runtime>(webview: &tauri::Webview<R>, event: Downlo
 }
 
 pub fn close(app: &AppHandle, id: &str) {
+    if let Some(window) = app.get_webview_window(&label(id)) {
+        let _ = window.close();
+        return;
+    }
     if let Some(webview) = app.get_webview(&label(id)) {
         let _ = webview.close();
     }
@@ -206,12 +317,33 @@ pub fn layout(app: &AppHandle) {
     };
     let visible = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
     let overlay = session::overlay_open(app);
-    let (position, size) = content_rect(&window);
     for tile in session::briefs(app) {
+        let show = visible && !overlay && tile.active && tile.enabled && !tile.sleeping;
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "dragonfly",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd"
+        ))]
+        {
+            if let Some(satellite) = app.get_webview_window(&label(&tile.id)) {
+                let (x, y, width, height) = pane_screen(&window);
+                let _ = satellite.set_position(PhysicalPosition::new(x, y));
+                let _ = satellite.set_size(PhysicalSize::new(width, height));
+                if show {
+                    let _ = satellite.show();
+                } else {
+                    let _ = satellite.hide();
+                }
+                continue;
+            }
+        }
         let Some(webview) = app.get_webview(&label(&tile.id)) else {
             continue;
         };
-        if visible && !overlay && tile.active && tile.enabled && !tile.sleeping {
+        if show {
+            let (position, size) = content_logical(&window);
             let _ = webview.set_bounds(Rect {
                 position: position.into(),
                 size: size.into(),
@@ -221,6 +353,32 @@ pub fn layout(app: &AppHandle) {
             let _ = webview.hide();
         }
     }
+}
+
+fn content_logical(window: &tauri::WebviewWindow) -> (LogicalPosition<f64>, LogicalSize<f64>) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let inner = window.inner_size().unwrap_or(PhysicalSize::new(1180, 760));
+    let logical: LogicalSize<f64> = inner.to_logical(scale);
+    let x = brand().sidebar_width;
+    let y = brand().titlebar_height;
+    (
+        LogicalPosition::new(x, y),
+        LogicalSize::new((logical.width - x).max(160.0), (logical.height - y).max(160.0)),
+    )
+}
+
+fn pane_screen(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let origin = window
+        .inner_position()
+        .or_else(|_| window.outer_position())
+        .unwrap_or(PhysicalPosition::new(0, 0));
+    let inner = window.inner_size().unwrap_or(PhysicalSize::new(1180, 760));
+    let x = origin.x + (brand().sidebar_width * scale).round() as i32;
+    let y = origin.y + (brand().titlebar_height * scale).round() as i32;
+    let width = (inner.width as i32 - (brand().sidebar_width * scale).round() as i32).max(160) as u32;
+    let height = (inner.height as i32 - (brand().titlebar_height * scale).round() as i32).max(160) as u32;
+    (x, y, width, height)
 }
 
 pub fn present(app: &AppHandle) {
@@ -287,7 +445,7 @@ pub fn memory_mb(dir: &Path, needle: &str) -> Option<u64> {
             .map(|part| part.to_string_lossy())
             .collect::<Vec<_>>()
             .join(" ");
-        let mut matched = command.contains(needle) || dir.to_string_lossy().len() > 0 && command.contains(&*dir.to_string_lossy());
+        let mut matched = command.contains(needle) || command.contains(&*dir.to_string_lossy());
         #[cfg(target_os = "linux")]
         if !matched {
             matched = linux_mentions(process.pid().as_u32(), needle);
