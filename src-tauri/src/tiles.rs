@@ -204,8 +204,6 @@ fn ensure_satellite(
         .enable_clipboard_access()
         .zoom_hotkeys_enabled(false)
         .devtools(cfg!(debug_assertions))
-        .transient_for(window)
-        .map_err(|error| error.to_string())?
         .on_document_title_changed(move |_webview, title| {
             dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
         })
@@ -328,12 +326,13 @@ pub fn layout(app: &AppHandle) {
         ))]
         {
             if let Some(satellite) = app.get_webview_window(&label(&tile.id)) {
-                let (x, y, width, height) = pane_screen(&window);
-                let _ = satellite.set_position(PhysicalPosition::new(x, y));
-                let _ = satellite.set_size(PhysicalSize::new(width, height));
                 if show {
+                    let (x, y, width, height) = pane_screen(&window);
+                    let _ = satellite.set_position(PhysicalPosition::new(x, y));
+                    let _ = satellite.set_size(PhysicalSize::new(width, height));
                     let _ = satellite.show();
                 } else {
+                    // Unmap it. Leaving it mapped stacks every tile on the same rectangle.
                     let _ = satellite.hide();
                 }
                 continue;

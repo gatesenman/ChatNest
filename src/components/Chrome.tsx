@@ -165,7 +165,6 @@ function TileButton({
       draggable
       aria-pressed={active}
       aria-label={label}
-      title={label}
       onClick={onFocus}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {

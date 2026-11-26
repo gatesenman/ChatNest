@@ -13,3 +13,15 @@ Fix: on Linux each tile is a borderless window, transient for the main window, p
 Checked on Linux: example.com fills the pane, the sidebar stays clickable, and `xwininfo` shows `Example 1212x760+68+40`.
 
 ![Pane filled](docs/iterations/01-pane.png)
+
+## Round 2 — two accounts, two cookie jars
+
+A local page sets `home=1` or `work=1` and prints every cookie it can see. Home showed only `home=1 isolated`. After clicking the second tile, Work showed only `work=1 isolated`. The profiles are separate directories. The window title became `ChatNest (2)` from the home page title `(2) home`.
+
+Clicking the tile works. Ctrl+1 also switches, once the key goes to the tile’s window (there is no window manager under the test display, so a bare `xdotool key` never arrived). Inactive tiles are unmapped; `xwininfo` still lists them, but their map state is `IsUnMapped`.
+
+The native `title` tooltip on a tile popped a second window over the page. Tiles now use `aria-label` only.
+
+![Home session](docs/iterations/02-home.png)
+
+![Work session](docs/iterations/02-work.png)
