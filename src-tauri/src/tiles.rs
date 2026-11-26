@@ -278,6 +278,16 @@ fn handle_download<R: tauri::Runtime>(webview: &tauri::Webview<R>, event: Downlo
     true
 }
 
+pub fn hide_tiles(app: &AppHandle) {
+    for tile in session::briefs(app) {
+        if let Some(satellite) = app.get_webview_window(&label(&tile.id)) {
+            let _ = satellite.hide();
+        } else if let Some(webview) = app.get_webview(&label(&tile.id)) {
+            let _ = webview.hide();
+        }
+    }
+}
+
 pub fn close(app: &AppHandle, id: &str) {
     if let Some(window) = app.get_webview_window(&label(id)) {
         let _ = window.close();

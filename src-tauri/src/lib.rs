@@ -42,8 +42,8 @@ pub fn run() {
                     let to_tray = session::close_to_tray(&handle) && !session::is_quitting(&handle);
                     if to_tray {
                         api.prevent_close();
+                        tiles::hide_tiles(&handle);
                         let _ = watched.hide();
-                        tiles::layout(&handle);
                     } else {
                         session::set_quitting(&handle, true);
                     }
@@ -57,11 +57,16 @@ pub fn run() {
             });
             let worker = app.handle().clone();
             std::thread::spawn(move || {
+                let tick = std::env::var("CHATNEST_TICK_SECS")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .filter(|value| *value > 0)
+                    .unwrap_or(20);
                 std::thread::sleep(Duration::from_millis(600));
                 let _ = tiles::sync(&worker);
                 let _ = session::publish(&worker);
                 loop {
-                    std::thread::sleep(Duration::from_secs(20));
+                    std::thread::sleep(Duration::from_secs(tick));
                     maintenance(&worker);
                 }
             });
