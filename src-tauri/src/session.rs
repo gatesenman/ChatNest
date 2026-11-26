@@ -300,6 +300,7 @@ pub struct TileBrief {
     pub active: bool,
     pub failed: bool,
     pub proxy: crate::model::TileProxy,
+    pub popped: bool,
 }
 
 pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
@@ -322,6 +323,7 @@ pub fn briefs(app: &AppHandle) -> Vec<TileBrief> {
             active: active.as_deref() == Some(tile.id.as_str()),
             failed: tile.last_error.is_some(),
             proxy: tile.proxy.clone(),
+            popped: tile.popped,
         })
         .collect()
 }
@@ -489,6 +491,7 @@ pub fn add_tile(app: &AppHandle, input: AddTile) -> Result<(AddTileResult, bool)
         last_error: None,
         sample: false,
         proxy: Default::default(),
+        popped: false,
     };
     let wake = tile.enabled;
     if wake {
@@ -549,6 +552,37 @@ pub fn reorder(app: &AppHandle, ids: Vec<String>) {
     }
     session.model.tiles = next;
     session.dirty = true;
+}
+
+pub fn is_popped(id: &str) -> bool {
+    lock().model.tiles.iter().any(|tile| tile.id == id && tile.popped)
+}
+
+pub fn set_popped(app: &AppHandle, id: &str, popped: bool) -> Result<(), String> {
+    let mut session = lock();
+    let Some(tile) = session.model.tiles.iter_mut().find(|tile| tile.id == id) else {
+        return Err("That tile is already gone.".into());
+    };
+    tile.popped = popped;
+    session.dirty = true;
+    let _ = app;
+    Ok(())
+}
+
+/// The tile that should fill the main pane (never a popped-out window).
+pub fn pane_id() -> Option<String> {
+    let session = lock();
+    if let Some(id) = &session.model.active_id {
+        if session.model.tiles.iter().any(|tile| tile.id == *id && !tile.popped && tile.enabled && !tile.sleeping) {
+            return Some(id.clone());
+        }
+    }
+    session
+        .model
+        .tiles
+        .iter()
+        .find(|tile| !tile.popped && tile.enabled && !tile.sleeping)
+        .map(|tile| tile.id.clone())
 }
 
 pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {

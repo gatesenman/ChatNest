@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
-#[cfg(not(windows))]
 use tauri::Manager;
 
 use crate::model::AddTile;
@@ -139,6 +138,10 @@ fn execute(app: &AppHandle) -> i32 {
 
     let fill = wait_fill(app, Duration::from_secs(3));
     steps.push(Step { name: "visible-after", ok: fill.ok, detail: fill.detail });
+
+    for step in exercise_windows(app, &first, &second) {
+        steps.push(step);
+    }
 
     if std::env::var("CHATNEST_SELFTEST_NOPROXY").ok().as_deref() != Some("1") {
         for step in crate::selftest_proxy::run(app, &first) {
@@ -341,12 +344,13 @@ fn catalog_size(app: &AppHandle) -> Step {
     let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
     shot_point("catalog");
-    let count = eval_text(app, "return String(document.querySelectorAll('.catalog-card,[data-catalog-id]').length) + ' broken=' + [].filter.call(document.querySelectorAll('.catalog-card img,[data-catalog-id] img'), function(i){return i.complete && i.naturalWidth===0;}).length;");
+    let declared = eval_text(app, "var g=document.querySelector('[data-catalog-count]'); return g ? g.getAttribute('data-catalog-count') : '';");
+    let count = eval_text(app, "return String(document.querySelectorAll('[data-catalog-id]').length) + ' broken=' + [].filter.call(document.querySelectorAll('[data-catalog-id] img'), function(i){return i.complete && i.naturalWidth===0;}).length;");
     let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
     let _ = wait_ui(app, "closed", Duration::from_secs(2));
-    let total: usize = count.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let total: usize = declared.parse().ok().unwrap_or(0);
     let broken = count.contains("broken=0");
-    Step { name: "catalog-entries", ok: total >= 150 && broken, detail: format!("click={opened} cards={count}") }
+    Step { name: "catalog-entries", ok: total >= 2000 && broken, detail: format!("click={opened} declared={declared} visible={count}") }
 }
 
 fn exercise_tray(app: &AppHandle) -> Step {
@@ -540,6 +544,129 @@ fn wait_ui(app: &AppHandle, want: &str, limit: Duration) -> String {
         std::thread::sleep(Duration::from_millis(100));
     }
     last
+}
+
+
+fn exercise_windows(app: &AppHandle, first: &str, second: &str) -> Vec<Step> {
+    let mut out = Vec::new();
+    match crate::tiles::pop_out(app, first) {
+        Ok(()) => {}
+        Err(error) => {
+            out.push(fail("pop-out", &error));
+            return out;
+        }
+    }
+    std::thread::sleep(Duration::from_millis(900));
+    let open = crate::tiles::is_float_open(app, first);
+    let fill = wait_float_fill(app, first, Duration::from_secs(3));
+    shot_point("pop-out");
+    out.push(Step { name: "pop-out", ok: open && fill.ok, detail: format!("open={open} {}", fill.detail) });
+
+    if let Some(window) = app.get_webview_window(&crate::tiles::float_label(first)) {
+        let _ = window.maximize();
+        std::thread::sleep(Duration::from_millis(400));
+        let fill = wait_float_fill(app, first, Duration::from_secs(3));
+        let maximized = window.is_maximized().unwrap_or(false);
+        shot_point("float-maximize");
+        out.push(Step { name: "float-maximize", ok: maximized && fill.ok, detail: format!("maximized={maximized} {}", fill.detail) });
+        let _ = window.unmaximize();
+        std::thread::sleep(Duration::from_millis(400));
+    } else {
+        out.push(fail("float-maximize", "no float window"));
+    }
+
+    match crate::tiles::pop_out(app, second) {
+        Ok(()) => {}
+        Err(error) => {
+            out.push(fail("two-windows", &error));
+            return out;
+        }
+    }
+    std::thread::sleep(Duration::from_millis(900));
+    let two = crate::tiles::is_float_open(app, first) && crate::tiles::is_float_open(app, second);
+    let a = float_fill(app, first);
+    let b = float_fill(app, second);
+    shot_point("two-windows");
+    out.push(Step { name: "two-windows", ok: two && a.ok && b.ok, detail: format!("both={two} first=[{}] second=[{}]", a.detail, b.detail) });
+
+    match crate::tiles::dock(app, first) {
+        Ok(()) => {}
+        Err(error) => {
+            out.push(fail("dock", &error));
+            return out;
+        }
+    }
+    std::thread::sleep(Duration::from_millis(900));
+    let docked = !crate::tiles::is_float_open(app, first);
+    let still = crate::tiles::is_float_open(app, second);
+    let _ = crate::tiles::focus(app, first);
+    std::thread::sleep(Duration::from_millis(400));
+    let fill = wait_fill(app, Duration::from_secs(3));
+    shot_point("dock");
+    out.push(Step { name: "dock", ok: docked && still && fill.ok, detail: format!("docked={docked} second-still-out={still} {}", fill.detail) });
+
+    let _ = crate::tiles::dock(app, second);
+    std::thread::sleep(Duration::from_millis(800));
+    out
+}
+
+fn wait_float_fill(app: &AppHandle, id: &str, limit: Duration) -> Fill {
+    let start = Instant::now();
+    loop {
+        let fill = float_fill(app, id);
+        if fill.ok || start.elapsed() >= limit {
+            return Fill { ok: fill.ok, detail: format!("{} after={}ms", fill.detail, start.elapsed().as_millis()) };
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+#[cfg(windows)]
+fn float_fill(app: &AppHandle, id: &str) -> Fill {
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClientRect, GetParent, GetWindowRect, IsWindowVisible};
+    let Some(window) = app.get_webview_window(&crate::tiles::float_label(id)) else {
+        return Fill { ok: false, detail: "no-float".into() };
+    };
+    let Ok(hwnd) = window.hwnd() else {
+        return Fill { ok: false, detail: "no-hwnd".into() };
+    };
+    let parent = hwnd.0 as HWND;
+    struct Bag { parent: HWND, rects: Vec<(bool, RECT)> }
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let bag = &mut *(lparam as *mut Bag);
+        if GetParent(hwnd) != bag.parent {
+            return 1;
+        }
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetWindowRect(hwnd, &mut rect);
+        let mut a = POINT { x: rect.left, y: rect.top };
+        let mut b = POINT { x: rect.right, y: rect.bottom };
+        ScreenToClient(bag.parent, &mut a);
+        ScreenToClient(bag.parent, &mut b);
+        bag.rects.push((IsWindowVisible(hwnd) != 0, RECT { left: a.x, top: a.y, right: b.x, bottom: b.y }));
+        1
+    }
+    let mut client = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    unsafe { GetClientRect(parent, &mut client) };
+    let mut bag = Bag { parent, rects: Vec::new() };
+    unsafe { EnumChildWindows(parent, Some(each), &mut bag as *mut Bag as LPARAM) };
+    let (cw, ch) = (client.right - client.left, client.bottom - client.top);
+    let visible: Vec<&RECT> = bag.rects.iter().filter(|(v, r)| *v && r.right > r.left + 2).map(|(_, r)| r).collect();
+    let Some(tile) = visible.first() else {
+        return Fill { ok: false, detail: format!("tile=none client={cw}x{ch}") };
+    };
+    let ok = (tile.left - 0).abs() <= 2 && (tile.top - 0).abs() <= 2
+        && (tile.right - cw).abs() <= 2 && (tile.bottom - ch).abs() <= 2;
+    Fill { ok, detail: format!("tile=({}, {}, {}, {}) client={cw}x{ch}", tile.left, tile.top, tile.right, tile.bottom) }
+}
+
+#[cfg(not(windows))]
+fn float_fill(app: &AppHandle, id: &str) -> Fill {
+    let open = crate::tiles::is_float_open(app, id);
+    Fill { ok: open, detail: format!("open={open}") }
 }
 
 fn wait_parked(app: &AppHandle, limit: Duration) -> Fill {

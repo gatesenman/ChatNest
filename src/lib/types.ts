@@ -25,6 +25,7 @@ export type Tile = {
   lastError: string | null;
   sample?: boolean;
   proxy?: TileProxy;
+  popped?: boolean;
 };
 
 export type ProxyMode = "system" | "direct" | "http" | "https" | "socks5";

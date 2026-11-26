@@ -80,6 +80,9 @@ pub struct Tile {
     /// Per-tile network route. The password never lives here; see `vault.rs`.
     #[serde(default)]
     pub proxy: TileProxy,
+    /// Open in its own decorated window, not in the main pane.
+    #[serde(default)]
+    pub popped: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

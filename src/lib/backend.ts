@@ -41,6 +41,8 @@ export type Backend = {
   cacheSiteIcon(url: string): Promise<string | null>;
   setTileProxy(id: string, proxy: ProxyInput): Promise<Snapshot>;
   setLanguage(lang: string): Promise<void>;
+  popOutTile(id: string): Promise<Snapshot>;
+  dockTile(id: string): Promise<Snapshot>;
   testProxy(id: string | null, proxy: ProxyInput): Promise<ProxyTest>;
   on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
 };
@@ -166,6 +168,8 @@ class BrowserBackend implements Backend {
     return this.getState();
   }
   async setLanguage() {}
+  async popOutTile(_id: string) { return this.getState(); }
+  async dockTile(_id: string) { return this.getState(); }
   async testProxy(): Promise<ProxyTest> {
     return { ok: false, ip: null, country: null, ms: 0, error: "Only the desktop app can test a proxy." };
   }
@@ -269,6 +273,14 @@ class DesktopBackend implements Backend {
   async setLanguage(lang: string) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("set_language", { lang });
+  }
+  async popOutTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("pop_out_tile", { id });
+  }
+  async dockTile(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("dock_tile", { id });
   }
   async testProxy(id: string | null, proxy: ProxyInput) {
     const { invoke } = await import("@tauri-apps/api/core");

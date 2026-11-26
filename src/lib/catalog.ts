@@ -1,15 +1,33 @@
-import { SERVICES } from "./catalog-data.ts";
+import { SERVICES, CATALOG_META, SKIPPED } from "./catalog-data.ts";
 
-export type CatalogGroup = "messages" | "social" | "mail" | "work" | "ai" | "selling" | "other";
+export type CatalogGroup =
+  | "messages"
+  | "mail"
+  | "work"
+  | "social"
+  | "ai"
+  | "selling"
+  | "video"
+  | "music"
+  | "news"
+  | "cloud"
+  | "dev"
+  | "design"
+  | "finance"
+  | "education"
+  | "travel"
+  | "game"
+  | "life"
+  | "other";
 
 export type CatalogEntry = {
   id: string;
   name: string;
-  /** Chinese display name, when the service has one. */
   nameZh?: string;
   url: string;
   color: string;
   icon: string;
+  iconHost?: string;
   group: CatalogGroup;
   keepAwake: boolean;
   quiet: boolean;
@@ -17,6 +35,8 @@ export type CatalogEntry = {
   hint?: string;
   hintZh?: string;
   custom?: boolean;
+  /** Tranco rank of the registrable domain (1 = most visited). Missing or large = unranked. */
+  rank?: number;
 };
 
 export const GROUPS: { id: CatalogGroup | "all"; label: string }[] = [
@@ -27,25 +47,39 @@ export const GROUPS: { id: CatalogGroup | "all"; label: string }[] = [
   { id: "social", label: "Social" },
   { id: "ai", label: "AI" },
   { id: "selling", label: "Commerce & support" },
+  { id: "video", label: "Video" },
+  { id: "music", label: "Music" },
+  { id: "news", label: "News" },
+  { id: "cloud", label: "Cloud" },
+  { id: "dev", label: "Developer" },
+  { id: "design", label: "Design" },
+  { id: "finance", label: "Finance" },
+  { id: "education", label: "Education" },
+  { id: "travel", label: "Travel" },
+  { id: "game", label: "Games" },
+  { id: "life", label: "Lifestyle" },
   { id: "other", label: "Other" },
 ];
 
-export const CATALOG: CatalogEntry[] = [
-  ...(SERVICES as CatalogEntry[]),
-  {
-    id: "custom",
-    name: "Any website",
-    nameZh: "任意网站",
-    url: "https://",
-    color: "#5c574e",
-    icon: "",
-    group: "other",
-    keepAwake: false,
-    quiet: false,
-    keywords: "custom url 自定义 网址",
-    custom: true,
-  },
-];
+export { CATALOG_META, SKIPPED };
+
+const CUSTOM: CatalogEntry = {
+  id: "custom",
+  name: "Any website",
+  nameZh: "任意网站",
+  url: "https://",
+  color: "#5c574e",
+  icon: "",
+  group: "other",
+  keepAwake: false,
+  quiet: false,
+  keywords: "custom url 自定义 网址 添加",
+  custom: true,
+  rank: 0,
+};
+
+/** Ranked services plus the "Any website" action (always first). */
+export const CATALOG: CatalogEntry[] = [CUSTOM, ...(SERVICES as CatalogEntry[])];
 
 export function findCatalog(id: string): CatalogEntry | undefined {
   return CATALOG.find((item) => item.id === id);
@@ -59,7 +93,6 @@ export function displayHint(entry: CatalogEntry, lang: string): string | undefin
   return lang === "zh-CN" && entry.hintZh ? entry.hintZh : entry.hint;
 }
 
-/** Case-insensitive match on both names, keywords, URL host and group. */
 export function matches(entry: CatalogEntry, needle: string): boolean {
   if (!needle) return true;
   let host = "";

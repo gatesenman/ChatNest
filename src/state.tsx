@@ -47,6 +47,8 @@ type Store = {
   restoreTrial: () => Promise<void>;
   reloadTile: (id: string) => Promise<void>;
   restartTile: (id: string) => Promise<void>;
+  popOut: (id: string) => Promise<void>;
+  dock: (id: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   tileById: (id: string) => Tile | undefined;
 };
@@ -333,6 +335,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       endTrial: async () => apply(await backend.endTrial()),
       restoreTrial: async () => apply(await backend.restoreTrial()),
       reloadTile: async (id) => backend.reloadTile(id),
+      popOut: async (id) => {
+        apply(await backend.popOutTile(id));
+        setMenu(null);
+      },
+      dock: async (id) => {
+        apply(await backend.dockTile(id));
+        setMenu(null);
+      },
       restartTile: async (id) => apply(await backend.restartTile(id)),
       openExternal: async (url) => backend.openExternal(url),
     };

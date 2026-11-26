@@ -29,7 +29,7 @@ pub fn wait_for_layout(limit: std::time::Duration) {
 use tauri::{
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Rect,
-    WebviewUrl,
+    WebviewUrl, WindowEvent,
 };
 #[cfg(not(any(
     target_os = "linux",
@@ -178,6 +178,10 @@ pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
         let _ = set_zoom(app, id, tile.zoom);
         crate::diag::line(&format!("ensure {id} already open"));
         return Ok(());
+    }
+    if tile.popped {
+        crate::diag::line(&format!("ensure {id} create float {}", tile.url));
+        return ensure_float(app, &tile);
     }
     crate::diag::line(&format!("ensure {id} create {}", tile.url));
     let window = main_window(app).ok_or_else(|| "The main window is not open.".to_string())?;
@@ -537,12 +541,27 @@ pub fn layout(app: &AppHandle) {
         let _ = window.set_focus();
     }
     let tiles = session::briefs(app);
-    // Park every hidden tile first, then show the active one so it is the top child.
+    let pane = session::pane_id();
+    for tile in &tiles {
+        if tile.popped {
+            if let Some(window) = app.get_webview_window(&label(&tile.id)) {
+                if hidden {
+                    let _ = window.hide();
+                } else {
+                    let _ = window.show();
+                }
+            }
+        }
+    }
+    // Park every hidden tile first, then show the pane tile so it is the top child.
     for pass in [false, true] {
         for tile in &tiles {
+            if tile.popped {
+                continue;
+            }
             let show = !hidden
                 && !overlay
-                && tile.active
+                && pane.as_deref() == Some(tile.id.as_str())
                 && tile.enabled
                 && !tile.sleeping
                 && !tile.failed;
@@ -846,4 +865,119 @@ mod tests {
         assert_eq!(classify_probe("null"), None);
         assert_eq!(classify_probe("\"hello\""), None);
     }
+}
+
+
+static FLOAT_OFFSET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String> {
+    let id = tile.id.as_str();
+    let url = Url::parse(&tile.url).map_err(|error| error.to_string())?;
+    let directory = session::profile_dir(app, id)?;
+    let bytes = crate::logic::profile_bytes(id);
+    let script = tile_script(id, &tile.token);
+    let args = crate::proxy::browser_args(id, &tile.proxy).unwrap_or_default();
+    let app_title = app.clone();
+    let id_title = id.to_string();
+    let app_page = app.clone();
+    let id_page = id.to_string();
+    let zoom = tile.zoom;
+    let app_popup = app.clone();
+    let directory_popup = directory.clone();
+    let args_popup = args.clone();
+    let offset = FLOAT_OFFSET.fetch_add(1, Ordering::Relaxed) % 8;
+    let x = 64.0 + f64::from(offset) * 36.0;
+    let y = 48.0 + f64::from(offset) * 28.0;
+    let mut builder = tauri::WebviewWindowBuilder::new(app, label(id), WebviewUrl::External(url))
+        .title(&format!("{} — {}", tile.name, crate::model::brand().name))
+        .inner_size(1100.0, 760.0)
+        .position(x, y)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
+        .decorations(true)
+        .skip_taskbar(false)
+        .visible(true)
+        .focused(true)
+        .initialization_script_for_all_frames(&script)
+        .data_directory(directory)
+        .data_store_identifier(bytes)
+        .disable_drag_drop_handler()
+        .enable_clipboard_access()
+        .zoom_hotkeys_enabled(false)
+        .devtools(cfg!(debug_assertions))
+        .on_document_title_changed(move |_webview, title| {
+            dispatch(app_title.clone(), session::handle_title(&app_title, &id_title, &title));
+        })
+        .on_page_load(move |webview, payload| {
+            crate::diag::line(&format!("load {id_page} {:?} {}", payload.event(), payload.url()));
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = webview.set_zoom(zoom);
+                note_finished(&app_page, &id_page, payload.url());
+            }
+        })
+        .on_download(|webview, event| handle_download(&webview, event))
+        .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, Some(args_popup.clone())))
+        .on_permission_request(|_webview, kind| permission_response(kind));
+    #[cfg(windows)]
+    {
+        builder = builder.additional_browser_args(&args);
+    }
+    let window = builder.build().map_err(|error| error.to_string())?;
+    watch_float(app, id, &window);
+    let _ = set_zoom(app, id, tile.zoom);
+    crate::diag::line(&format!("ensure {id} float open"));
+    Ok(())
+}
+
+fn watch_float(app: &AppHandle, id: &str, window: &tauri::WebviewWindow) {
+    let app = app.clone();
+    let id = id.to_string();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            if session::is_popped(&id) && !session::is_quitting(&app) {
+                api.prevent_close();
+                crate::diag::line(&format!("float {id} close → dock"));
+                let app = app.clone();
+                let id = id.clone();
+                std::thread::spawn(move || {
+                    let _ = dock(&app, &id);
+                });
+            }
+        }
+    });
+}
+
+pub fn pop_out(app: &AppHandle, id: &str) -> Result<(), String> {
+    crate::diag::line(&format!("pop-out {id}"));
+    session::set_popped(app, id, true)?;
+    close(app, id);
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    ensure(app, id)?;
+    layout(app);
+    if let Some(window) = app.get_webview_window(&label(id)) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    let _ = session::publish(app);
+    Ok(())
+}
+
+pub fn dock(app: &AppHandle, id: &str) -> Result<(), String> {
+    crate::diag::line(&format!("dock {id}"));
+    session::set_popped(app, id, false)?;
+    close(app, id);
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    ensure(app, id)?;
+    layout(app);
+    let _ = session::publish(app);
+    Ok(())
+}
+
+pub fn float_label(id: &str) -> String {
+    label(id)
+}
+
+pub fn is_float_open(app: &AppHandle, id: &str) -> bool {
+    app.get_webview_window(&label(id)).is_some() && session::is_popped(id)
 }

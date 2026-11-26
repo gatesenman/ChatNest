@@ -162,6 +162,7 @@ function TileButton({
         iconSource(tile.icon, tile.catalogId) && "has-icon",
         active && "active",
         tile.sleeping && tile.enabled && "sleep",
+        tile.popped && "popped",
         !tile.enabled && "locked",
         !iconSource(tile.icon, tile.catalogId) && needsRing(tile.color) && "ring",
         dragOver && "drop",

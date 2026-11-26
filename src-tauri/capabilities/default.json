@@ -42,6 +42,8 @@
     "allow-cache-site-icon",
     "allow-set-tile-proxy",
     "allow-test-proxy",
-    "allow-set-language"
+    "allow-set-language",
+    "allow-pop-out-tile",
+    "allow-dock-tile"
   ]
 }

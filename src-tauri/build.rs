@@ -25,6 +25,8 @@ fn main() {
             "set_tile_proxy",
             "test_proxy",
             "set_language",
+            "pop_out_tile",
+            "dock_tile",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

@@ -130,7 +130,9 @@ pub fn run() {
             cache_site_icon,
             set_tile_proxy,
             test_proxy,
-            set_language
+            set_language,
+            pop_out_tile,
+            dock_tile
         ])
         .build(tauri::generate_context!())
         .expect("failed to start ChatNest")
@@ -552,4 +554,23 @@ async fn test_proxy(id: Option<String>, proxy: ProxyInput) -> Result<ProxyTest, 
         result.error.as_deref().unwrap_or("-")
     ));
     Ok(result)
+}
+
+
+#[tauri::command]
+async fn pop_out_tile(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        tiles::pop_out(&app, &id)?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn dock_tile(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        tiles::dock(&app, &id)?;
+        Ok(session::publish(&app))
+    })
+    .await
 }

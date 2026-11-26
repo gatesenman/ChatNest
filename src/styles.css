@@ -330,6 +330,11 @@ p { margin: 0; }
   padding: 4px 10px;
 }
 .chips button.on, .emoji-row button.on { background: var(--sb-accent); color: var(--sb-accent-ink); border-color: transparent; }
+.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.chip-n { margin-left: 6px; font-size: 11px; opacity: .75; }
+.grid.virt { position: relative; min-height: 280px; }
+.virt-space { position: relative; }
+.virt-window { position: absolute; left: 0; right: 0; display: grid; gap: 10px; padding: 0; }
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
@@ -519,3 +524,5 @@ p { margin: 0; }
 .dialog.network .mode-list { grid-template-columns: 1fr 1fr; }
 .dialog.network .mode-list .mode:first-child { grid-column: 1 / -1; }
 @media (max-width: 520px) { .dialog.network .mode-list { grid-template-columns: 1fr; } }
+
+.tile.popped::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-radius: 2px; border: 1.5px solid currentColor; opacity: .85; }

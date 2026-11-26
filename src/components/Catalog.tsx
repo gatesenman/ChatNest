@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { CATALOG, GROUPS, displayHint, displayName, matches, type CatalogGroup } from "../lib/catalog.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CATALOG, CATALOG_META, GROUPS, displayHint, displayName, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
@@ -8,6 +8,9 @@ import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
+const CARD_MIN = 148;
+const CARD_GAP = 10;
+const CARD_HEIGHT = 142;
 
 export function Catalog() {
   const store = useStore();
@@ -27,16 +30,28 @@ export function Catalog() {
   if (!snap || store.overlay !== "catalog") return null;
   const needle = query.trim().toLowerCase();
   const items = CATALOG.filter((entry) => {
-    if (group !== "all" && entry.group !== group) return false;
+    if (group !== "all" && entry.group !== group && !entry.custom) return false;
     return matches(entry, needle);
   });
+  const groupCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of CATALOG) {
+      if (entry.custom) continue;
+      map.set(entry.group, (map.get(entry.group) ?? 0) + 1);
+    }
+    map.set("all", CATALOG.filter((entry) => !entry.custom).length);
+    return map;
+  }, []);
   return (
     <div className="scrim" onMouseDown={store.closeOverlay}>
       <section className="dialog catalog" role="dialog" aria-labelledby="catalog-title" onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2 id="catalog-title">{t("addApp")}</h2>
-            <p>{t("catalogLead")}</p>
+            <p>
+              {t("catalogLead")}{" "}
+              <span className="muted">{t("catalogCount", { n: CATALOG_META.count ?? items.length })}</span>
+            </p>
           </div>
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
             ×
@@ -54,6 +69,7 @@ export function Catalog() {
             {GROUPS.map((item) => (
               <button key={item.id} type="button" className={cx(group === item.id && "on")} onClick={() => setGroup(item.id)}>
                 {t(`group.${item.id}`)}
+                {groupCounts.get(item.id) ? <span className="chip-n">{groupCounts.get(item.id)}</span> : null}
               </button>
             ))}
           </div>
@@ -105,44 +121,89 @@ export function Catalog() {
             </div>
           </form>
         ) : (
-          <div className="grid">
-            {items.length === 0 ? <p className="empty">{t("noMatch")}</p> : null}
-            {items.map((entry) => {
-              const count = counts.get(entry.id) ?? 0;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  className="card"
-                  data-catalog-id={entry.id}
-                  title={entry.url}
-                  onClick={() => {
-                    if (entry.custom) {
-                      setCustom(true);
-                      return;
-                    }
-                    void store.addFromCatalog(entry.id);
-                  }}
-                >
-                  <span
-                    className={cx("mark", iconSource(entry.icon, entry.id) && "has-icon", !iconSource(entry.icon, entry.id) && needsRing(entry.color) && "ring")}
-                    style={iconSource(entry.icon, entry.id) ? undefined : { background: entry.color }}
-                  >
-                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} />}
-                  </span>
-                  <span className="card-name">{displayName(entry, lang)}</span>
-                  {displayHint(entry, lang) ? (
-                    <span className="hint">{displayHint(entry, lang)}</span>
-                  ) : (
-                    <span className="hint">{lang === "zh-CN" && entry.nameZh ? entry.name : t(`group.${entry.group}`)}</span>
-                  )}
-                  {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
-                </button>
-              );
-            })}
-          </div>
+          <VirtualGrid items={items} counts={counts} lang={lang} t={t} onCustom={() => setCustom(true)} onAdd={(id) => void store.addFromCatalog(id)} />
         )}
       </section>
+    </div>
+  );
+}
+
+function VirtualGrid({
+  items,
+  counts,
+  lang,
+  t,
+  onCustom,
+  onAdd,
+}: {
+  items: CatalogEntry[];
+  counts: Map<string, number>;
+  lang: string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  onCustom: () => void;
+  onAdd: (id: string) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState(0);
+  const [width, setWidth] = useState(720);
+  const [height, setHeight] = useState(480);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => {
+      setWidth(el.clientWidth);
+      setHeight(el.clientHeight);
+    };
+    measure();
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const inner = Math.max(200, width - 36);
+  const columns = Math.max(1, Math.floor((inner + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+  const rows = Math.ceil(items.length / columns);
+  const startRow = Math.max(0, Math.floor(scroll / CARD_HEIGHT) - 2);
+  const visibleRows = Math.ceil(height / CARD_HEIGHT) + 4;
+  const endRow = Math.min(rows, startRow + visibleRows);
+  const sliceStart = startRow * columns;
+  const sliceEnd = Math.min(items.length, endRow * columns);
+  return (
+    <div
+      className="grid virt"
+      ref={scroller}
+      data-catalog-count={items.length}
+      onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
+    >
+      {items.length === 0 ? <p className="empty">{t("noMatch")}</p> : null}
+      <div className="virt-space" style={{ height: rows * CARD_HEIGHT }}>
+        <div className="virt-window" style={{ top: startRow * CARD_HEIGHT, gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+          {items.slice(sliceStart, sliceEnd).map((entry) => {
+            const count = counts.get(entry.id) ?? 0;
+            const hasIcon = !!iconSource(entry.icon, entry.id);
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                className="card"
+                data-catalog-id={entry.id}
+                title={entry.url}
+                onClick={() => (entry.custom ? onCustom() : onAdd(entry.id))}
+              >
+                <span className={cx("mark", hasIcon && "has-icon", !hasIcon && needsRing(entry.color) && "ring")} style={hasIcon ? undefined : { background: entry.color }}>
+                  {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} host={entry.iconHost} />}
+                </span>
+                <span className="card-name">{displayName(entry, lang)}</span>
+                {displayHint(entry, lang) ? (
+                  <span className="hint">{displayHint(entry, lang)}</span>
+                ) : (
+                  <span className="hint">{lang === "zh-CN" && entry.nameZh && entry.nameZh !== entry.name ? entry.name : t(`group.${entry.group}`)}</span>
+                )}
+                {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
