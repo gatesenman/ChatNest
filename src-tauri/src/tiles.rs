@@ -1,5 +1,14 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+
+pub static NEEDS_LAYOUT: AtomicBool = AtomicBool::new(false);
+static TILE_OP: Mutex<()> = Mutex::new(());
+static PLACE: Mutex<()> = Mutex::new(());
+
+pub fn request_layout() {
+    NEEDS_LAYOUT.store(true, Ordering::Relaxed);
+}
 
 use tauri::{
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
@@ -83,6 +92,7 @@ fn permission_response(kind: tauri::webview::PermissionKind) -> tauri::webview::
 }
 
 pub fn ensure(app: &AppHandle, id: &str) -> Result<(), String> {
+    let _guard = TILE_OP.lock().unwrap_or_else(|poison| poison.into_inner());
     let Some(tile) = session::brief(app, id) else {
         return Err("That tile is already gone.".into());
     };
@@ -368,12 +378,13 @@ pub fn set_zoom(app: &AppHandle, id: &str, zoom: f64) -> Result<(), String> {
 }
 
 pub fn layout(app: &AppHandle) {
+    let _place = PLACE.lock().unwrap_or_else(|poison| poison.into_inner());
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
     // Do not trust is_visible(): on Windows it stayed false while the shell was on screen,
     // so the active page was parked off-screen forever. Hide only when we hid the shell.
-    let hidden = session::shell_hidden() || window.is_minimized().unwrap_or(false);
+    let hidden = session::shell_hidden();
     let overlay = session::overlay_open(app);
     if overlay {
         // The tile webview keeps keyboard focus until we hand it back, so Esc never
@@ -505,17 +516,16 @@ fn settle_probe(app: &AppHandle, id: &str, raw: String) {
         session::clear_error(app, id)
     };
     if held || changed {
-        layout(app);
-        let _ = session::publish(app);
+        request_layout();
     }
 }
 
 pub fn watchdog(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(_window) = app.get_webview_window("main") else {
         crate::diag::line("watchdog no main window");
         return;
     };
-    let hidden = session::shell_hidden() || window.is_minimized().unwrap_or(false);
+    let hidden = session::shell_hidden();
     let overlay = session::overlay_open(app);
     let active = session::active_id().unwrap_or_default();
     crate::diag::line(&format!("watchdog hidden={hidden} overlay={overlay} active={active}"));

@@ -108,6 +108,12 @@ A load that reports `ERR_…` stays on this card, with Try again and Open in bro
 
 ![Catalog](docs/iterations/12-catalog.png)
 
+## 0.2.3 — the window thread locked itself
+
+0.2.2 hung about 0.2 s after every launch, including a fresh profile with no tiles. `state.json` was written and the log directory was never created. The new startup log took the session mutex twice in one statement (`lock()` for the tile count, then `lock()` again for the active id). `std::sync::Mutex` is not reentrant, so the UI thread waited on a lock it already held. That matches a Not Responding window, almost no CPU, and no tile process.
+
+The log now opens in `main`, before Tauri, at `%APPDATA%\app.chatnest.desktop\logs\chatnest.log`, and flushes every line. Resize and close only set a flag; a background thread applies `set_bounds` / show / hide. Commands that create or move a webview run off the UI thread. The keyboard hook is gone; Ctrl+1–9 still come from the page script. `chatnest.exe --selftest` writes `selftest-report.json` beside that folder and leaves your `state.json` alone. On Linux under Xvfb the self-test passed: two pages, catalog, settings, tile menu, on-screen bounds, badge 3, and a live heartbeat. It has not been run on Windows.
+
 ## 0.2.2 — the page was left parked off-screen
 
 On Windows 11 at 150% the second WhatsApp’s WebView2 process was running, but its child window stayed at about (-11274, -11594), which is the -8000 logical park times the scale factor plus the window origin. The shell kept showing “正在打开 WhatsApp…”. Showing the tile had been waiting on a page-load probe. That probe does not have to arrive from a remote page, and `is_visible()` was not a safe signal either. The active tile is positioned on the pane as soon as it is created. A load error can still park it afterwards. A watchdog lays the active tile out again every two seconds for the first forty seconds and writes `%APPDATA%\app.chatnest.desktop\logs\chatnest.log`. Saved unread counts from 0.2.0 are cleared on launch so a sleeping tile does not keep a stale badge. Other awake tiles start a moment after the active one.

@@ -71,7 +71,9 @@ A Linux host can also cross-build the unsigned NSIS package with `cargo-xwin`:
 npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-That produces `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.2_x64-setup.exe`. The installer is about 3 MB and is not code-signed.
+That produces `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.3_x64-setup.exe`. The installer is about 3 MB and is not code-signed.
+
+`chatnest.exe --selftest` launches on a throwaway profile (`%APPDATA%\app.chatnest.desktop\selftest\`) and does not touch your tiles. It creates two pages, switches between them, opens and closes the catalog, settings, and tile menu, checks that the active page is on screen, checks a `(3)` badge, and writes `%APPDATA%\app.chatnest.desktop\selftest-report.json`. Exit code 0 means every step passed. The log file `%APPDATA%\app.chatnest.desktop\logs\chatnest.log` is created before the window, and each line is flushed.
 
 On Windows the NSIS script uses the WebView2 **download bootstrapper**, so the installer itself stays small and the runtime is fetched if the PC does not already have it.
 
@@ -166,7 +168,9 @@ Linux 上也可以用 `cargo-xwin` 交叉打出未签名的 NSIS 包：
 npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-产物在 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.2_x64-setup.exe`。安装包大约 3 MB，没有代码签名。
+产物在 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ChatNest_0.2.3_x64-setup.exe`。安装包大约 3 MB，没有代码签名。
+
+`chatnest.exe --selftest` 用独立配置启动（`%APPDATA%\app.chatnest.desktop\selftest\`），不会动你的磁贴。它会打开两个页面、来回切换、打开并关闭添加、设置和磁贴菜单，检查当前页面是否在屏幕上、角标是否为 `(3)`，并把结果写到 `%APPDATA%\app.chatnest.desktop\selftest-report.json`。退出码 0 表示每一步都通过。日志 `%APPDATA%\app.chatnest.desktop\logs\chatnest.log` 在窗口出现之前就创建，并且每一行都会立刻落盘。
 
 Windows 的 NSIS 使用 WebView2 **下载引导程序**：安装包本身保持较小，若电脑还没有运行时再下载。
 

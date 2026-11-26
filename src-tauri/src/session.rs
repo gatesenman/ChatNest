@@ -57,6 +57,7 @@ pub enum ReportEffect {
 }
 
 pub fn install(app: &AppHandle) -> Result<(), String> {
+    crate::diag::line("install enter");
     let root = std::env::var("CHATNEST_STATE")
         .ok()
         .map(PathBuf::from)
@@ -104,13 +105,27 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             last_rich: HashMap::new(),
             last_notify: HashMap::new(),
         }));
-    publish(app);
-    crate::diag::line(&format!(
-        "state loaded tiles={} cleared_unread={cleared} active={}",
-        lock().model.tiles.len(),
-        lock().model.active_id.clone().unwrap_or_default()
-    ));
+    {
+        let mut session = lock();
+        if session.dirty {
+            if let Err(error) = save(&session.path, &session.model) {
+                crate::diag::line(&format!("state save error {error}"));
+            } else {
+                session.dirty = false;
+            }
+        }
+    }
+    let (tile_count, active) = {
+        let session = lock();
+        (session.model.tiles.len(), session.model.active_id.clone().unwrap_or_default())
+    };
+    crate::diag::line(&format!("state loaded tiles={tile_count} cleared_unread={cleared} active={active}"));
+    let _ = app;
     Ok(())
+}
+
+pub fn tile_unread(id: &str) -> Option<u32> {
+    lock().model.tiles.iter().find(|tile| tile.id == id).map(|tile| tile.unread)
 }
 
 pub fn log_dir() -> Result<PathBuf, String> {
