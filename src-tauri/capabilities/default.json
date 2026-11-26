@@ -53,6 +53,8 @@
     "allow-set-ai-key",
     "allow-assistant-run",
     "allow-page-text",
-    "allow-page-insert"
+    "allow-page-insert",
+    "allow-catalog-icons",
+    "allow-catalog-icon-stats"
   ]
 }

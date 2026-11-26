@@ -445,21 +445,26 @@ fn catalog_size(app: &AppHandle) -> Step {
         let _ = window.set_size(original);
         std::thread::sleep(Duration::from_millis(400));
     }
+    std::thread::sleep(Duration::from_millis(800));
+    let icons = eval_text(app, "var cards=[].slice.call(document.querySelectorAll('[data-catalog-id]')); var imgs=0, letters=0, custom=0; cards.forEach(function(c){ if(c.getAttribute('data-catalog-id')==='custom'){custom++; return;} if(c.querySelector('img.brand-icon')) imgs++; else letters++; }); return 'imgs='+imgs+' letters='+letters+' custom='+custom;");
     let declared = eval_text(app, "var g=document.querySelector('[data-catalog-count]'); return g ? g.getAttribute('data-catalog-count') : '';");
     let count = eval_text(app, "return String(document.querySelectorAll('[data-catalog-id]').length) + ' broken=' + [].filter.call(document.querySelectorAll('[data-catalog-id] img'), function(i){return i.complete && i.naturalWidth===0;}).length;");
     let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
     let _ = wait_ui(app, "closed", Duration::from_secs(2));
     let total: usize = declared.parse().ok().unwrap_or(0);
     let broken = count.contains("broken=0");
+    let img_n = icons.split("imgs=").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+    let letter_n = icons.split("letters=").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse::<u32>().ok()).unwrap_or(99);
+    let icons_ok = img_n >= 16 && letter_n <= 8;
     let wide_cols = parse_catalog_cols(&wide);
     let narrow_cols = parse_catalog_cols(&narrow);
     let layout_ok = catalog_filled(&wide)
         && (!resized || (catalog_filled(&narrow) && narrow_cols > 0 && narrow_cols < wide_cols));
     Step {
         name: "catalog-entries",
-        ok: total >= 2000 && broken && layout_ok,
+        ok: total >= 20000 && broken && icons_ok && layout_ok,
         detail: format!(
-            "click={opened} declared={declared} visible={count} wide=[{wide}] narrow=[{narrow}] resized={resized} cols={wide_cols}->{narrow_cols}"
+            "click={opened} declared={declared} visible={count} icons=[{icons}] wide=[{wide}] narrow=[{narrow}] resized={resized} cols={wide_cols}->{narrow_cols}"
         ),
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-catalog-icons"
+description = "Enables the catalog_icons command without any pre-configured scope."
+commands.allow = ["catalog_icons"]
+
+[[permission]]
+identifier = "deny-catalog-icons"
+description = "Denies the catalog_icons command without any pre-configured scope."
+commands.deny = ["catalog_icons"]

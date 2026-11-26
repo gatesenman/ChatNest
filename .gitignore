@@ -9,3 +9,4 @@ src-tauri/WixTools
 .idea
 .vscode
 *.local
+src-tauri/resources/icons.pack

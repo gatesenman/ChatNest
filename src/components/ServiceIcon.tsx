@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { iconSource } from "../lib/brands.ts";
 import { cacheFavicon } from "../lib/icon-cache.ts";
+import { packIcon } from "../lib/icon-pack.ts";
 
 export function ServiceIcon({
   slug,
@@ -19,15 +20,24 @@ export function ServiceIcon({
   useEffect(() => {
     setSrc(bundled);
     setFailed(false);
-    if (bundled || !host) return;
+    if (bundled) return;
     let gone = false;
-    cacheFavicon(host).then((url) => {
+    const apply = (url: string | null) => {
       if (!gone && url) setSrc(url);
-    });
+    };
+    const id = catalogId || slug;
+    if (id) {
+      void packIcon(id).then((url) => {
+        if (url) apply(url);
+        else if (host) void cacheFavicon(host).then(apply);
+      });
+    } else if (host) {
+      void cacheFavicon(host).then(apply);
+    }
     return () => {
       gone = true;
     };
-  }, [bundled, host]);
+  }, [bundled, host, slug, catalogId]);
   if (!src || failed) return <span className="letter">{letter.slice(0, 1).toUpperCase()}</span>;
   return <img className="brand-icon" src={src} alt="" draggable={false} onError={() => setFailed(true)} />;
 }

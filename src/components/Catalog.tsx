@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATALOG, CATALOG_META, GROUPS, displayHint, displayName, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
+import { CATALOG_META, GROUPS, displayHint, displayName, loadCatalog, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
@@ -20,6 +20,19 @@ export function Catalog() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("https://");
   const [color, setColor] = useState("#5c574e");
+  const [list, setList] = useState<CatalogEntry[] | null>(null);
+  const [total, setTotal] = useState(CATALOG_META.count);
+  useEffect(() => {
+    let gone = false;
+    void loadCatalog().then((data) => {
+      if (gone) return;
+      setList(data.list);
+      setTotal(data.count);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     snap?.tiles.forEach((tile) => map.set(tile.catalogId, (map.get(tile.catalogId) ?? 0) + 1));
@@ -27,16 +40,34 @@ export function Catalog() {
   }, [snap]);
   const groupCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const entry of CATALOG) {
+    if (!list) return map;
+    for (const entry of list) {
       if (entry.custom) continue;
       map.set(entry.group, (map.get(entry.group) ?? 0) + 1);
     }
-    map.set("all", CATALOG.filter((entry) => !entry.custom).length);
+    map.set("all", list.filter((entry) => !entry.custom).length);
     return map;
-  }, []);
+  }, [list]);
   if (!snap || store.overlay !== "catalog") return null;
+  if (!list) {
+    return (
+      <div className="scrim" onMouseDown={store.closeOverlay}>
+        <section className="dialog catalog" role="dialog" aria-labelledby="catalog-title" onMouseDown={(event) => event.stopPropagation()}>
+          <header>
+            <div>
+              <h2 id="catalog-title">{t("addApp")}</h2>
+              <p>{t("catalogLoading")}</p>
+            </div>
+            <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
+              <Icon icon={X} size={18} />
+            </button>
+          </header>
+        </section>
+      </div>
+    );
+  }
   const needle = query.trim().toLowerCase();
-  const items = CATALOG.filter((entry) => {
+  const items = list.filter((entry) => {
     if (group !== "all" && entry.group !== group && !entry.custom) return false;
     return matches(entry, needle);
   });
@@ -48,7 +79,7 @@ export function Catalog() {
             <h2 id="catalog-title">{t("addApp")}</h2>
             <p>
               {t("catalogLead")}{" "}
-              <span className="muted">{t("catalogCount", { n: CATALOG_META.count ?? items.length })}</span>
+              <span className="muted">{t("catalogCount", { n: total || CATALOG_META.count || items.length })}</span>
             </p>
           </div>
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>

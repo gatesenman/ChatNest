@@ -1,6 +1,8 @@
 pub mod diag;
 mod ai;
 mod favicon;
+mod icon_pack;
+use crate::icon_pack::{catalog_icon_stats, catalog_icons};
 mod fit;
 mod logic;
 mod model;
@@ -145,13 +147,16 @@ pub fn run() {
             set_ai_key,
             assistant_run,
             page_text,
-            page_insert
+            page_insert,
+            catalog_icons,
+            catalog_icon_stats
         ])
         .build(tauri::generate_context!())
         .expect("failed to start ChatNest")
         .run(|app, event| {
             if let RunEvent::Ready = event {
                 diag::line("event loop ready");
+                icon_pack::warmup(app);
             }
             if let RunEvent::ExitRequested { api, .. } = event {
                 if !session::is_quitting(app) {

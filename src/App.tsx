@@ -6,6 +6,9 @@ import { NetworkDialog } from "./components/Network.tsx";
 import { themeStyle } from "./lib/themes.ts";
 import { useStore } from "./state.tsx";
 import { Guard } from "./components/Guard.tsx";
+import { loadCatalog } from "./lib/catalog.ts";
+
+void loadCatalog();
 import { Inbox } from "./components/Inbox.tsx";
 import { Assistant } from "./components/Assistant.tsx";
 

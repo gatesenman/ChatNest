@@ -1,4 +1,4 @@
-import { SERVICES, CATALOG_META, SKIPPED } from "./catalog-data.ts";
+import { CATALOG_META, SKIPPED, loadCatalogData } from "./catalog-data.ts";
 
 export type CatalogGroup =
   | "messages"
@@ -82,11 +82,22 @@ const CUSTOM: CatalogEntry = {
   rank: 0,
 };
 
-/** Ranked services plus the "Any website" action (always first). */
-export const CATALOG: CatalogEntry[] = [CUSTOM, ...(SERVICES as CatalogEntry[])];
+/** Ranked services plus the "Any website" action (always first). Filled after loadCatalog(). */
+export const CATALOG: CatalogEntry[] = [CUSTOM];
+
+const byId = new Map<string, CatalogEntry>([[CUSTOM.id, CUSTOM]]);
+
+export async function loadCatalog(): Promise<{ list: CatalogEntry[]; count: number }> {
+  const data = await loadCatalogData();
+  if (CATALOG.length === 1) {
+    CATALOG.push(...(data.services as CatalogEntry[]));
+    for (const entry of data.services) byId.set(entry.id, entry as CatalogEntry);
+  }
+  return { list: CATALOG, count: data.meta.count ?? CATALOG.length - 1 };
+}
 
 export function findCatalog(id: string): CatalogEntry | undefined {
-  return CATALOG.find((item) => item.id === id);
+  return byId.get(id) ?? CATALOG.find((item) => item.id === id);
 }
 
 export function displayName(entry: CatalogEntry, lang: string): string {
