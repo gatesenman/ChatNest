@@ -246,40 +246,82 @@ def main() -> int:
                 added += 1
     print(f"backfilled {added}; total {len(keep)}", flush=True)
 
-    # Same-brand duplicates: one row per (name, brand label), e.g. google.com wins over 180 google.<cc>,
-    # mail.google.com over gmail.com. Regional marketplaces that are separate stores stay (Amazon DE, Shopee BR).
+    # Display names (0.5.2): override > Wikidata label > cleaned <title> > domain stem. Curated rows keep theirs.
+    import names052 as NM
+    import overrides052 as OV
+    import wikidata_names as WN
+    wdn = WN.load()
+    name_src: Counter = Counter()
+
+    def wd_of(h: str) -> dict:
+        h = h.removeprefix("www.")
+        if wdn.get(h):
+            return wdn[h]
+        if h.split(".", 1)[0] in ("m", "web", "app", "en", "global") and h != bc.apex(h):
+            return wdn.get(bc.apex(h)) or {}
+        return {}
+
+    def name_row(e: dict) -> None:
+        h = host_of(e).removeprefix("www.")
+        if e.get("curated"):
+            e["ns"] = "c"
+            if e["id"] in OV.HINT_ZH:
+                e["hintZh"] = OV.HINT_ZH[e["id"]]
+        else:
+            got = NM.choose(e, probe.get(h) or probe.get("www." + h), wd_of(h), OV.OVERRIDES.get(h))
+            for k in ("sub", "subZh"):
+                e.pop(k, None)
+            e.update(got)
+            extra = " ".join(x for x in (got["name"], got.get("nameZh", "")) if x and x.lower() not in e["keywords"].lower())
+            if extra:
+                e["keywords"] = (e["keywords"] + " " + extra).strip()
+        name_src[e["ns"]] += 1
+
+    for e in keep:
+        name_row(e)
+
+    # Same-organisation duplicates only. Two rows with one display name merge when they are provably one organisation:
+    # same Wikidata item, or the same brand label (google.com / google.co.il, case-battle / casebattle), or a curated row
+    # claiming its own name for a site with no Wikidata identity of its own (gmail.com -> Gmail). Different Wikidata
+    # items never merge (nature.com vs nature.org). Regional marketplaces stay separate and get a country suffix.
     def norm(name: str) -> str:
         return re.sub(r"[\W_]", "", name.lower())  # keep every script (Cyrillic, Arabic, kana...)
     REGIONAL_OK = {"amazon", "ebay", "shopee", "lazada", "mercadolibre", "mercadolivre", "olx", "rakuten", "zalando",
                    "ikea", "walmart", "aliexpress", "temu", "shein", "jumia", "noon", "tokopedia", "flipkart", "vinted",
                    "leboncoin", "allegro", "trendyol", "coupang", "etsy", "booking", "idealista", "craigslist"}
 
-    SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "gouv", "gv", "info", "biz"}
+    def label_of(e: dict) -> str:
+        return NM.stem_of(host_of(e)).replace("-", "")
 
-    def brand_key(e: dict) -> tuple[str, str]:
-        apex = bc.apex(host_of(e))
-        parts = host_of(e).removeprefix("www.").split(".")[:-1]  # drop the TLD
-        while len(parts) > 1 and parts[-1] in SLD:
-            parts.pop()  # google.co.id -> google
-        label = parts[-1] if parts else apex
-        n = norm(e["name"])
-        if label in REGIONAL_OK:
-            return (n, apex)
-        if n:
-            return (n, "")  # the brand itself, whatever the TLD; a curated row claims its name globally
-        return (n, apex)
+    def qid_of(e: dict) -> str:
+        return wd_of(host_of(e)).get("q", "")
+
+    def same_org(e: dict, k: dict) -> bool:
+        if bc.apex(host_of(e)) == bc.apex(host_of(k)):
+            return True
+        qa, qb = qid_of(e), qid_of(k)
+        if qa and qb:
+            return qa == qb
+        if label_of(e) == label_of(k):
+            return label_of(e) not in REGIONAL_OK
+        return bool((k.get("curated") and not qa) or (e.get("curated") and not qb))
+
     keep.sort(key=lambda e: (0 if e.get("curated") else 1, e.get("rank") or 10**7))
-    seen: dict[tuple[str, str], dict] = {}
+    by_norm: dict[str, list[dict]] = {}
     deduped = []
-    for e in keep:
-        keys = {(norm(e["name"]), bc.apex(host_of(e))), brand_key(e)}
-        hit = next((seen[k] for k in keys if k in seen), None)
+
+    def admit(e: dict, reason: str) -> bool:
+        n = norm(e["name"]) or e["id"]
+        hit = next((k for k in by_norm.get(n, []) if same_org(e, k)), None)
         if hit:
-            removed.append((e["id"], host_of(e), f"duplicate-of:{hit['id']}"))
-            continue
-        for k in keys:
-            seen.setdefault(k, e)
-        deduped.append(e)
+            removed.append((e["id"], host_of(e), f"{reason}:{hit['id']}"))
+            return False
+        by_norm.setdefault(n, []).append(e)
+        return True
+
+    for e in keep:
+        if admit(e, "duplicate-of"):
+            deduped.append(e)
     keep = deduped
     # Regional storefronts of one brand: label by country.
     by_name: dict[str, list[dict]] = {}
@@ -304,13 +346,9 @@ def main() -> int:
         run(batch, "icons-topup")
         for e in batch:
             if e["id"] in blobs and len(keep) < TARGET + 10:
-                keys = {(norm(e["name"]), bc.apex(host_of(e))), brand_key(e)}
-                if any(k in seen for k in keys):
-                    removed.append((e["id"], host_of(e), "duplicate-of:brand"))
-                    continue
-                for k in keys:
-                    seen.setdefault(k, e)
-                keep.append(e)
+                name_row(e)
+                if admit(e, "duplicate-of"):
+                    keep.append(e)
 
     # Classification.
     import wikidata_desc
@@ -361,10 +399,11 @@ def main() -> int:
         "iconStrategy": "Every row ships a pre-built 32px WebP: official logo, Simple Icons in brand colour, the site's own icon, public favicon services, or the Wikidata/Wikipedia logo. Dark or light monochrome marks carry a tone flag and render on a contrasting chip.",
         "sort": "Blended rank ascending (min of Tranco 947P2 and NetAPI China; 1 = most visited). The default 'All' view leads with a curated popular-apps row (China + global interleaved in Chinese) and caps brand families on the first screens.",
         "removedNonApps": len(removed),
+        "nameSource": "ns: c=curated, o=hand-checked override, w=Wikidata label (official website P856), t=cleaned homepage title, f=domain stem fallback",
     })
     shipped = []
     for e in keep:
-        item = {k: e[k] for k in ("id", "name", "nameZh", "url", "color", "group", "keepAwake", "quiet", "keywords", "icon", "iconHost", "rank", "hint", "hintZh", "curated") if k in e and e[k] not in (None, "")}
+        item = {k: e[k] for k in ("id", "name", "nameZh", "url", "color", "group", "keepAwake", "quiet", "keywords", "icon", "iconHost", "rank", "hint", "hintZh", "curated", "sub", "subZh", "ns") if k in e and e[k] not in (None, "")}
         if "icon" not in item:
             item["icon"] = e["id"]
         shipped.append(item)
@@ -390,6 +429,8 @@ def main() -> int:
         "total": len(keep), "packed": len(items), "missing": len(missing),
         "sources": dict(sources), "tones": {k: len(v) for k, v in tones.items()},
         "removed": dict(Counter(r[2].split(":")[0] for r in removed)), "backfilled": added,
+        "names": dict(Counter(e.get("ns", "?") for e in keep)),
+        "namesTop5000Fallback": sum(1 for e in sorted(keep, key=lambda e: e.get("rank") or 10**7)[:5000] if e.get("ns") == "f"),
         "groups": dict(groups.most_common()), "packBytes": bip.PACK.stat().st_size,
         "moved": {f"{a}->{b}": n for (a, b), n in moved.most_common(30)}, "elapsedSec": round(time.time() - t0),
     }

@@ -71,6 +71,7 @@ const STR: Record<string, Record<Lang, string>> = {
   searchLabel: { en: "Search apps", "zh-CN": "搜索应用" },
   noMatch: { en: "No apps match this search.", "zh-CN": "未找到匹配的应用。" },
   addedCount: { en: "{count} added", "zh-CN": "已添加 {count}" },
+  customSub: { en: "Add any URL", "zh-CN": "添加任意网址" },
   name: { en: "Name", "zh-CN": "名称" },
   address: { en: "Address", "zh-CN": "地址" },
   customColor: { en: "Custom colour", "zh-CN": "自定义颜色" },

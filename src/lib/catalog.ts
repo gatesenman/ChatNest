@@ -43,8 +43,14 @@ export type CatalogEntry = {
   keepAwake: boolean;
   quiet: boolean;
   keywords: string;
+  /** Caveat (regional URL, partial web client). Shown as tooltip and in the "added" notice, never as the card subtitle. */
   hint?: string;
   hintZh?: string;
+  /** Short descriptor under the card name (e.g. "US space agency" / "美国航天机构"). Falls back to the group label. */
+  sub?: string;
+  subZh?: string;
+  /** Name source: c curated, o override, w Wikidata, t page title, f domain-stem fallback. */
+  ns?: "c" | "o" | "w" | "t" | "f";
   custom?: boolean;
   /** Tranco rank of the registrable domain (1 = most visited). Missing or large = unranked. */
   rank?: number;
@@ -125,7 +131,15 @@ export function displayName(entry: CatalogEntry, lang: string): string {
 }
 
 export function displayHint(entry: CatalogEntry, lang: string): string | undefined {
-  return lang === "zh-CN" && entry.hintZh ? entry.hintZh : entry.hint;
+  if (lang === "zh-CN") return entry.hintZh ?? (entry.hint && /[\u3400-\u9fff]/.test(entry.hint) ? entry.hint : undefined);
+  return entry.hint;
+}
+
+/** Card subtitle: a short localized descriptor, never a caveat or an English sentence in the Chinese UI. */
+export function cardSubtitle(entry: CatalogEntry, lang: string, groupLabel: (group: CatalogGroup) => string, customLabel: string): string {
+  if (entry.custom) return customLabel;
+  if (lang === "zh-CN") return entry.subZh ?? groupLabel(entry.group);
+  return entry.sub ?? groupLabel(entry.group);
 }
 
 export function matches(entry: CatalogEntry, needle: string): boolean {

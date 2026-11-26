@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATALOG_META, GROUPS, displayHint, displayName, loadCatalog, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
+import { CATALOG_META, GROUPS, cardSubtitle, displayHint, displayName, loadCatalog, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
@@ -220,18 +220,15 @@ function VirtualGrid({
                 type="button"
                 className="card"
                 data-catalog-id={entry.id}
-                title={entry.url}
+                data-ns={entry.ns}
+                title={[displayHint(entry, lang), entry.custom ? null : entry.url].filter(Boolean).join("\n")}
                 onClick={() => (entry.custom ? onCustom() : onAdd(entry.id))}
               >
                 <span className={cx("mark", hasIcon && "has-icon", !hasIcon && needsRing(entry.color) && "ring")} style={hasIcon ? undefined : { background: entry.color }}>
                   {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} host={entry.iconHost} />}
                 </span>
                 <span className="card-name">{displayName(entry, lang)}</span>
-                {displayHint(entry, lang) ? (
-                  <span className="hint">{displayHint(entry, lang)}</span>
-                ) : (
-                  <span className="hint">{lang === "zh-CN" && entry.nameZh && entry.nameZh !== entry.name ? entry.name : t(`group.${entry.group}`)}</span>
-                )}
+                <span className="hint">{cardSubtitle(entry, lang, (group) => t(`group.${group}`), t("customSub"))}</span>
                 {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
               </button>
             );

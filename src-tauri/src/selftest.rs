@@ -505,7 +505,9 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
     // 2) first screen of several groups: no letters.
     let mut details = Vec::new();
     let mut all_ok = true;
-    for group in ["all", "messages", "selling", "shopping", "gov", "bank", "news", "other"] {
+    let mut name_details = Vec::new();
+    let mut names_ok = true;
+    for group in ["all", "messages", "mail", "work", "ai", "selling", "shopping", "video", "gov", "bank", "news", "education", "business", "other"] {
         let clicked = eval_text(app, &format!("var b=document.querySelector('.chips [data-group=\"{group}\"]'); if(!b) return 'missing'; b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';"));
         std::thread::sleep(Duration::from_millis(1100));
         let counts = visible_icon_counts(app);
@@ -521,7 +523,18 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         let ok = clicked == "ok" && imgs >= 6 && letters == 0;
         all_ok &= ok;
         details.push(format!("{group}:[{counts}]"));
+        // Chinese UI: subtitles must be localized (no ASCII-only line), names must not be a bare domain-stem fallback.
+        let names = eval_text(app, "var cards=[].slice.call(document.querySelectorAll('[data-catalog-id]')); var ascii=[], stem=[], n=0; cards.forEach(function(c){ var id=c.getAttribute('data-catalog-id'); var h=c.querySelector('.hint'); var t=h?h.textContent.trim():''; n++; if(t && /^[\\x00-\\x7f]*$/.test(t)) ascii.push(id+'='+t); if(c.getAttribute('data-ns')==='f') stem.push(id); }); return 'cards='+n+' asciiSubs='+ascii.length+' stemNames='+stem.length+' eg='+ascii.concat(stem).slice(0,4).join(';');");
+        let ascii = num_after(&names, "asciiSubs=").unwrap_or(99);
+        let stem = num_after(&names, "stemNames=").unwrap_or(99);
+        names_ok &= clicked == "ok" && ascii == 0 && stem == 0;
+        name_details.push(format!("{group}:[{names}]"));
     }
+    out.push(Step {
+        name: "catalog-names-zh",
+        ok: names_ok,
+        detail: name_details.join(" "),
+    });
     let first_ids = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(600));
     let lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,14).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");

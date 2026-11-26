@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { backend } from "./lib/backend.ts";
 import { syncToastIcons } from "./lib/toast-icon.ts";
 import { useT } from "./lib/i18n.ts";
-import { findCatalog } from "./lib/catalog.ts";
+import { displayHint, findCatalog } from "./lib/catalog.ts";
 import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } from "./lib/logic.ts";
 import type { AddTileInput, ProxyInput, ProxyTest, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
 
@@ -301,7 +301,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply(result.snapshot);
           setOverlay(null);
           if (result.limited) setSwapId(result.tileId);
-          else setNotice(t("added", { name: lang === "zh-CN" && entry.nameZh ? entry.nameZh : entry.name }));
+          else {
+            const caveat = displayHint(entry, lang);
+            setNotice(t("added", { name: lang === "zh-CN" && entry.nameZh ? entry.nameZh : entry.name }) + (caveat ? ` ${caveat}` : ""));
+          }
         } catch (caught) {
           fail(caught);
         }
