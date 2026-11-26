@@ -432,3 +432,6 @@ ca.gov|California|加利福尼亚州政府
 maricopa.gov|Maricopa County|马里科帕县政府
 chinatax.gov.cn|State Taxation Administration|国家税务总局
 mps.gov.cn|Ministry of Public Security|公安部
+my.gov.ir|My.gov.ir|伊朗政务服务
+app.google|Google Apps|Google 应用
+unisa.ac.za|UNISA|南非大学
