@@ -17,7 +17,10 @@
 
   function titleBus(data) {
     try {
-      const prev = realTitle;
+      // Restore what the page shows *now*; the cached title can be stale (it is ""
+      // at document-start), and restoring that wiped "(3) …" unread counts.
+      const prev = document.title.startsWith(PREFIX) ? realTitle : document.title;
+      realTitle = prev;
       document.title = PREFIX + toHex(data);
       setTimeout(() => {
         if (document.title.startsWith(PREFIX)) document.title = prev || "";
@@ -148,6 +151,8 @@
       if (rootX === "hidden" || rootX === "clip" || bodyX === "hidden" || bodyX === "clip") return;
       const need = root.scrollWidth;
       const have = root.clientWidth;
+      // A minimized or collapsed window reports a few px; nothing to fit there.
+      if (have < 320) return;
       if (need - have > 8 && need !== lastNeed) {
         lastNeed = need;
         send({ kind: "overflow", host: location.host, need, have });

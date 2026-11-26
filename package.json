@@ -1,7 +1,7 @@
 {
   "name": "chatnest",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "All your chats in one light window.",
   "type": "module",
   "scripts": {

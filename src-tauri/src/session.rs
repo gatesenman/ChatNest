@@ -941,6 +941,9 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
                 return ReportEffect::None;
             };
             crate::diag::line(&format!("overflow {} host={host} need={need} have={:?}", report.id, report.have));
+            if report.have.unwrap_or(0) < 320 {
+                return ReportEffect::None;
+            }
             if crate::fit::report(&report.id, &host, need, report.have.unwrap_or(0)) {
                 return ReportEffect::Refit(report.id);
             }

@@ -14,6 +14,22 @@ use tauri::Manager;
 use crate::model::AddTile;
 
 pub static BEAT: AtomicU64 = AtomicU64::new(0);
+/// Times something outside the app minimized the window mid-run (a user, Win+D...).
+pub static EXTERNAL_MINIMIZE: AtomicU64 = AtomicU64::new(0);
+
+/// Measurements on a minimized window are meaningless; put it back and count it.
+pub(crate) fn restore_if_minimized(app: &AppHandle, at: &str) {
+    let Some(window) = crate::tiles::main_window(app) else { return };
+    if window.is_minimized().unwrap_or(false) {
+        EXTERNAL_MINIMIZE.fetch_add(1, Ordering::Relaxed);
+        crate::diag::line(&format!("selftest: window was minimized externally before {at}; restoring"));
+        let _ = window.unminimize();
+        crate::tiles::present(app);
+        std::thread::sleep(Duration::from_millis(500));
+        crate::tiles::request_layout();
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
 
 pub fn requested() -> bool {
     std::env::args().any(|arg| arg == "--selftest") || std::env::var("CHATNEST_SELFTEST").ok().as_deref() == Some("1")
@@ -50,7 +66,10 @@ pub fn run(app: AppHandle) {
     });
 }
 
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
 fn execute(app: &AppHandle) -> i32 {
+    let _ = APP.set(app.clone());
     let mut steps = Vec::new();
     let started = Instant::now();
     if !wait_heartbeat(app, Duration::from_secs(8)) {
@@ -101,6 +120,7 @@ fn execute(app: &AppHandle) -> i32 {
 
     let shown = show_tile(app, &second);
     std::thread::sleep(Duration::from_millis(700));
+    restore_if_minimized(app, "switch-second");
     let fill = wait_fill(app, Duration::from_secs(3));
     steps.push(Step { name: "switch-second", ok: shown.is_ok() && fill.ok, detail: format!("{} {}", shown.err().unwrap_or_default(), fill.detail) });
 
@@ -176,6 +196,8 @@ fn execute(app: &AppHandle) -> i32 {
         detail: format!("{alive}->{later}"),
     });
 
+    let outside = EXTERNAL_MINIMIZE.load(Ordering::Relaxed);
+    steps.push(pass("external-minimize", &format!("{outside} (window minimized by something outside the app and restored by the test)")));
     let ok = steps.iter().all(|step| step.ok);
     write_report(ok, &steps, started);
     for tile in crate::session::briefs(app) {
@@ -208,6 +230,7 @@ pub(crate) fn wait_fill(app: &AppHandle, limit: Duration) -> Fill {
 
 fn exercise_resize(app: &AppHandle) -> Vec<Step> {
     let mut out = Vec::new();
+    restore_if_minimized(app, "resize");
     let Some(window) = crate::tiles::main_window(app) else {
         out.push(fail("resize", "no main window"));
         return out;
@@ -291,6 +314,9 @@ fn exercise_monitor_move(app: &AppHandle, window: &tauri::Window) -> Step {
 /// With CHATNEST_SELFTEST_SHOTS=1 the harness takes a window-only PrintWindow capture
 /// when it sees this line in the log.
 pub(crate) fn shot_point(name: &str) {
+    if let Some(app) = APP.get() {
+        restore_if_minimized(app, name);
+    }
     if std::env::var("CHATNEST_SELFTEST_SHOTS").ok().as_deref() == Some("1") {
         crate::diag::line(&format!("shot-point {name}"));
         std::thread::sleep(Duration::from_millis(900));

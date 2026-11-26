@@ -139,3 +139,24 @@ Every catalog tile now uses a bundled full-color icon from that service (apple-t
 - Per-tile network: system / direct / HTTP / HTTPS / SOCKS5 with optional login, saved per tile, password in Windows Credential Manager. 测试连接 shows the exit IP (several IP services raced in parallel).
 - 0.3.0/0.3.1 shipped without ACL entries for the new commands (the test button answered "not allowed by ACL"); the new network-dialog selftest step caught it, and a unit test now enforces it.
 - Tray menu in Chinese.
+
+## 0.4.x — PM rounds on Sarah's Windows 11 PC (SD-20250722DZPD, 150 %)
+
+Evidence for each run is in `/workspace/chatnest/win-test-04x/<ver>/` (selftest-report.json, selftest.log, window-only PrintWindow shots), and on the PC in `C:\Users\Administrator\GrokBot-Apps\ChatNest\wintest<ver>\`. Her `state.json` is backed up before every install and hash-checked across the selftest.
+
+### Baseline — 0.4.0 installed (21:26, UTC+8)
+
+- 28 of 33 steps passed: resize/maximize/pop-out/float-maximize/two-windows/dock/proxy/exit-IP.
+- catalog, catalog-entries, settings, tile-menu and network-dialog failed. `shot-catalog.png` shows the shell blank, without even a sidebar. `Catalog()` called `useMemo` after `if (... ) return null`, so React threw "Rendered more hooks…" the first time the catalog opened. Because nothing caught it, the whole shell unmounted. Her own 0.4.0 instance had the same crash from 21:29 to 21:41.
+
+### Round 1 — 0.4.1 → 0.4.2: the crash, ugly scrollbars, and the sideways scrollbar
+
+The evidence was Sarah's screenshot: Shopee Seller had a thick grey vertical bar and a horizontal bar with arrows. Headless Chrome at her pane width (956 CSS px) measured `scrollWidth 1200 / clientWidth 956`. Shopee's header and wrapper are `min-width:1200px`. Our bounds were exact (pane-fill steps pass), so the overflow is the site's fixed layout.
+
+- **Catalog crash:** the hook moved above the early return. `tests/hooks.test.ts` fails if any component calls a hook after an early return; it was confirmed red on 0.4.0. Overlays and the sidebar sit in `Guard` error boundaries, so one broken dialog shows a notice instead of blanking the window. A `ui-errors` selftest step checks that.
+- **Scrollbars:** every tile webview, pop-out and popup uses WebView2's supported Fluent overlay scrollbar (`ScrollBarStyle::FluentOverlay`, runtime 125+), not the classic bar. The bar is slim and auto-hides, takes no layout width, and follows light/dark. The `scrollbar-overlay` step checks it on a tall page: `innerWidth − clientWidth = 0` (a classic bar takes about 17 px).
+- **Fit to width:** new `fit.rs` plus the page script. When the document is wider than the pane, the tile zooms out just enough to fit, never below 67 % and never above the user's zoom. A wider window brings the user's zoom back. Pages whose overflow grows with the viewport are left alone. Settings → 常规 has "页面自动适应窗口宽度", on by default. The `fit-wide` step uses a min-width:1200px page: `scrollWidth 1212 = clientWidth 1212` at zoom 0.93 in a 1690 px pane. For Sarah's ~956 CSS px pane, Shopee will sit at about 0.79.
+- **Real bug found by 0.4.1:** the page→host title bus restored a stale cached title, which is "" at document-start. That wiped "(3) …" unread titles and failed `badge`. It now restores the live title.
+- **Harness:** 0.4.1's run was minimized by something outside the app mid-test (outer size 237×39). The selftest now restores the window, counts the event (`external-minimize`) and ignores overflow reports from viewports under 320 px.
+- **Result:** 0.4.2 passed all 38 steps on her PC. Her tiles are unchanged (Shopee Seller, 微信网页版), and 0.4.2 was relaunched for her at 21:47.
+- **Seen in `042/shot-catalog.png` (next round):** group chips wrap one character per line ("电商与客服" stacked), the chip row still shows a classic thin scrollbar with arrows, and "其他" holds 1,743 of 2,500 entries.

@@ -87,8 +87,10 @@ pub fn run(app: &AppHandle, id: &str) -> Vec<Step> {
         Err(error) => return vec![fail("fit-wide", &error)],
     };
     let _ = crate::tiles::focus(app, id);
+    crate::selftest::restore_if_minimized(app, "fit-wide");
     navigate(app, id, &format!("http://127.0.0.1:{port}/wide"));
     let loaded = wait_title(app, id, "wide", Duration::from_secs(8));
+    crate::selftest::restore_if_minimized(app, "fit-wide-measure");
     let start = Instant::now();
     let mut last = serde_json::Value::Null;
     while start.elapsed() < Duration::from_secs(10) {
