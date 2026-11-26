@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-catalog-icon-missing"
+description = "Enables the catalog_icon_missing command without any pre-configured scope."
+commands.allow = ["catalog_icon_missing"]
+
+[[permission]]
+identifier = "deny-catalog-icon-missing"
+description = "Denies the catalog_icon_missing command without any pre-configured scope."
+commands.deny = ["catalog_icon_missing"]

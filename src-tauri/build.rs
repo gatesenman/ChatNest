@@ -38,6 +38,7 @@ fn main() {
             "page_insert",
             "catalog_icons",
             "catalog_icon_stats",
+            "catalog_icon_missing",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

@@ -55,6 +55,7 @@
     "allow-page-text",
     "allow-page-insert",
     "allow-catalog-icons",
-    "allow-catalog-icon-stats"
+    "allow-catalog-icon-stats",
+    "allow-catalog-icon-missing"
   ]
 }

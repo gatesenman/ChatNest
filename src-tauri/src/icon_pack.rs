@@ -11,6 +11,19 @@ struct Pack {
     data: Vec<u8>,
     index: HashMap<String, (u32, u32)>,
     blob_start: usize,
+    /// Contrast hint computed at pack-build time: "dark" glyphs get a light
+    /// chip, "light" glyphs a dark chip, so they stay visible on every theme.
+    tones: HashMap<String, String>,
+}
+
+/// Reserved pack entry holding `{"dark":[ids],"light":[ids]}` JSON.
+const TONES_ID: &str = "__tones__";
+
+#[derive(serde::Serialize)]
+pub struct IconOut {
+    src: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tone: Option<String>,
 }
 
 static PACK: OnceLock<Option<Pack>> = OnceLock::new();
@@ -40,7 +53,20 @@ fn load_from(path: &Path) -> Option<Pack> {
         offset += 8;
         index.insert(id, (off, len));
     }
-    Some(Pack { data, index, blob_start: offset })
+    let mut pack = Pack { data, index, blob_start: offset, tones: HashMap::new() };
+    if let Some((off, len)) = pack.index.remove(TONES_ID) {
+        let start = pack.blob_start + off as usize;
+        if let Some(raw) = pack.data.get(start..start + len as usize) {
+            if let Ok(map) = serde_json::from_slice::<HashMap<String, Vec<String>>>(raw) {
+                for (tone, ids) in map {
+                    for id in ids {
+                        pack.tones.insert(id, tone.clone());
+                    }
+                }
+            }
+        }
+    }
+    Some(pack)
 }
 
 fn candidates(app: Option<&AppHandle<impl Runtime>>) -> Vec<PathBuf> {
@@ -90,17 +116,28 @@ pub fn warmup(app: &AppHandle<impl Runtime>) {
 }
 
 #[tauri::command]
-pub fn catalog_icons(app: AppHandle, ids: Vec<String>) -> HashMap<String, String> {
+pub fn catalog_icons(app: AppHandle, ids: Vec<String>) -> HashMap<String, IconOut> {
     let mut out = HashMap::new();
     let Some(pack) = pack(Some(&app)) else {
         return out;
     };
     for id in ids {
-        if let Some(url) = data_url(pack, &id) {
-            out.insert(id, url);
+        if let Some(src) = data_url(pack, &id) {
+            let tone = pack.tones.get(&id).cloned();
+            out.insert(id, IconOut { src, tone });
         }
     }
     out
+}
+
+/// Ids (from the given list) that have no packed icon. Used by the selftest
+/// to prove every catalog row ships a real icon.
+#[tauri::command]
+pub fn catalog_icon_missing(app: AppHandle, ids: Vec<String>) -> Vec<String> {
+    let Some(pack) = pack(Some(&app)) else {
+        return ids;
+    };
+    ids.into_iter().filter(|id| !pack.index.contains_key(id)).collect()
 }
 
 #[tauri::command]
@@ -108,6 +145,8 @@ pub fn catalog_icon_stats(app: AppHandle) -> HashMap<String, u32> {
     let mut out = HashMap::new();
     if let Some(pack) = pack(Some(&app)) {
         out.insert("packed".into(), pack.index.len() as u32);
+        out.insert("dark".into(), pack.tones.values().filter(|t| *t == "dark").count() as u32);
+        out.insert("light".into(), pack.tones.values().filter(|t| *t == "light").count() as u32);
     } else {
         out.insert("packed".into(), 0);
     }

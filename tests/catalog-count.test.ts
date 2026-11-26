@@ -16,3 +16,18 @@ test("catalog covers at least 20,000 sites after junk removal", () => {
     assert.ok(hay.includes(needle), `missing ${needle}`);
   }
 });
+
+test("categories stay useful: Other is under a quarter, no same-brand duplicates", () => {
+  const data = JSON.parse(readFileSync(new URL("../src/lib/catalog-data.json", import.meta.url), "utf8")) as {
+    services: Array<{ id: string; name: string; url: string; group: string }>;
+  };
+  const other = data.services.filter((s) => s.group === "other").length;
+  assert.ok(other / data.services.length < 0.25, `other ${other}/${data.services.length}`);
+  assert.ok(!data.services.some((s) => s.id === "dingtalk-2"), "dingtalk duplicate");
+  const urls = new Set<string>();
+  for (const s of data.services) {
+    const key = s.url.replace(/\/+$/, "").toLowerCase();
+    assert.ok(!urls.has(key), `duplicate url ${key}`);
+    urls.add(key);
+  }
+});

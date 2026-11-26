@@ -2,7 +2,7 @@ pub mod diag;
 mod ai;
 mod favicon;
 mod icon_pack;
-use crate::icon_pack::{catalog_icon_stats, catalog_icons};
+use crate::icon_pack::{catalog_icon_missing, catalog_icon_stats, catalog_icons};
 mod fit;
 mod logic;
 mod model;
@@ -149,6 +149,7 @@ pub fn run() {
             page_text,
             page_insert,
             catalog_icons,
+            catalog_icon_missing,
             catalog_icon_stats
         ])
         .build(tauri::generate_context!())

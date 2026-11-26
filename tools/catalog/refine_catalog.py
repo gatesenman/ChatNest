@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""0.5.1 catalog refinement: every row is a real web page with a real icon.
+
+Input : src/lib/catalog-data.json (0.5.0, 20,009 rows), Tranco 947P2, NetAPI
+        China, homepage probes (probe_sites.py), UT1 category lists.
+Output: src/lib/catalog-data.json, /opt/chatnest/icon-pack/icons.pack,
+        /opt/chatnest/icon-pack/{report.json,missing.txt,removed.tsv}
+
+1. Drop rows that are not apps: UT1 adult/malware/ads/redirector lists, adult
+   titles, known infra hosts, and hosts whose homepage is not HTML (probe) and
+   that are neither curated, top-3000, nor Chinese.
+2. Resolve an icon for every remaining row (icons051.py). Rows with no icon
+   anywhere are dropped (curated rows are reported instead).
+3. Backfill with the next-ranked Tranco/NetAPI sites that pass the same checks
+   and do have an icon, until the catalog holds >= 20,000 rows.
+4. Remove same-brand duplicates; label regional storefronts by country.
+5. Re-classify by host patterns, UT1 categories, and homepage title/description.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import build_catalog as bc
+import build_catalog_20k as b20
+import icons051 as I
+from classify2 import CHALLENGE, NEW_GROUPS, classify2, classify_fallback, classify_wd, is_adult
+from exclusions import NON_APP_EXACT, is_excluded, non_app_host, user_facing
+from zh_names import name_zh
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = ROOT / "src/lib/catalog-data.json"
+PROBE = Path("/opt/chatnest/probe/probe.jsonl")
+CAND = Path("/opt/chatnest/probe/hosts-cand.txt")
+UT1 = Path("/opt/chatnest/ut1/blacklists")
+OUT = Path("/opt/chatnest/icon-pack")
+TARGET = 20000
+BUFFER = 30
+TODAY = "2026-11-27"
+
+ADULT_OK = {"vice.com", "menshealth.com", "womenshealthmag.com", "bustle.com", "cosmopolitan.com", "healthline.com", "webmd.com", "plannedparenthood.org"}
+UT1_BAD = {"adult", "malware", "phishing", "dynamic-dns"}
+UT1_GROUP = {"audio-video": "video", "bank": "bank", "bitcoin": "finance", "blog": "news", "celebrity": "news",
+             "chat": "messages", "cooking": "life", "dating": "social", "educational_games": "education",
+             "filehosting": "cloud", "financial": "finance", "forums": "social", "games": "game",
+             "jobsearch": "work", "manga": "video", "mobile-phone": "tech", "press": "news", "radio": "music",
+             "shopping": "shopping", "social_networks": "social", "sports": "sports", "translation": "tools",
+             "webmail": "mail", "download": "tools", "vpn": "tools", "webhosting": "dev", "ai": "ai",
+             "astrology": "life", "associations_religieuses": "life", "hacking": "dev",
+             "remote-control": "tools", "sexual_education": "health", "child": "education",
+             "gambling": "game", "arjel": "game", "lingerie": "shopping",
+             "redirector": "tools", "strong_redirector": "tools", "strict_redirector": "tools", "doh": "tools",
+             "residential-proxies": "tools", "shortener": "tools", "publicite": "business", "warez": "tools",
+             "cryptojacking": "finance"}
+GENERIC_SITE = re.compile(r"^(home|homepage|index|welcome|login|sign in|首页|主页|登录|官网|official site|website|"
+                          r"web site|just a moment.*|access denied|403 forbidden|attention required.*)$", re.I)
+CC_NAMES = {"br": "BR", "sg": "SG", "my": "MY", "ph": "PH", "vn": "VN", "th": "TH", "id": "ID", "tw": "TW",
+            "jp": "JP", "kr": "KR", "de": "DE", "fr": "FR", "uk": "UK", "it": "IT", "es": "ES", "ca": "CA",
+            "au": "AU", "in": "IN", "mx": "MX", "nl": "NL", "pl": "PL", "tr": "TR", "ru": "RU", "cn": "CN",
+            "hk": "HK", "ae": "AE", "sa": "SA", "ar": "AR", "cl": "CL", "co": "CO", "se": "SE", "be": "BE",
+            "ch": "CH", "at": "AT", "pt": "PT", "ie": "IE", "nz": "NZ", "za": "ZA", "eg": "EG", "pk": "PK"}
+
+
+def host_of(e: dict) -> str:
+    return (e.get("iconHost") or b20.host_of(e["url"]) or "").lower().removeprefix("www.")
+
+
+def load_probe() -> dict[str, dict]:
+    out = {}
+    for line in PROBE.read_text().splitlines():
+        try:
+            r = json.loads(line)
+        except Exception:
+            continue
+        out[r["host"]] = r
+    return out
+
+
+def load_ut1(hosts: set[str]) -> dict[str, set[str]]:
+    want = set(hosts) | {bc.apex(h) for h in hosts}
+    cats: dict[str, set[str]] = {}
+    for d in sorted(UT1.iterdir()):
+        f = d / "domains"
+        if not f.exists():
+            continue
+        cat = d.name
+        if cat not in UT1_BAD and cat not in UT1_GROUP:
+            continue
+        with f.open(errors="ignore") as fh:
+            for line in fh:
+                dom = line.strip().lower()
+                if dom in want:
+                    cats.setdefault(dom, set()).add(cat)
+    return cats
+
+
+def ut1_cats(host: str, cats: dict[str, set[str]]) -> set[str]:
+    return cats.get(host, set()) | cats.get(bc.apex(host), set())
+
+
+def is_cn(host: str) -> bool:
+    return host.endswith(".cn") or ".com.cn" in host
+
+
+def site_name(probe: dict | None) -> str:
+    if not probe:
+        return ""
+    for key in ("site",):
+        v = (probe.get(key) or "").strip()
+        if 2 <= len(v) <= 24 and not GENERIC_SITE.match(v) and not re.search(r"[|–—<>]", v):
+            return v
+    return ""
+
+
+def main() -> int:
+    t0 = time.time()
+    data = json.loads(CATALOG.read_text())
+    meta = data["meta"]
+    current = data["services"]
+    curated_urls = {r["url"].rstrip("/").lower() for r in bc.load_curated()} | {r["url"].rstrip("/").lower() for r in b20.parse_must()}
+    for e in current:
+        if e["url"].rstrip("/").lower() in curated_urls:
+            e["curated"] = True
+    probe = load_probe()
+    tranco = b20.load_tranco()
+    china = b20.load_china()
+    cand_hosts = [h for h in CAND.read_text().splitlines() if h.strip()]
+    all_hosts = {host_of(e) for e in current} | set(cand_hosts)
+    cats = load_ut1(all_hosts)
+    print(f"current={len(current)} candidates={len(cand_hosts)} probes={len(probe)} ut1-hits={len(cats)}", flush=True)
+
+    removed: list[tuple[str, str, str]] = []
+
+    def verdict(host: str, curated: bool, rank: int, title_text: str) -> str | None:
+        """Reason to drop, or None to keep (pending an icon)."""
+        p = probe.get(host)
+        c = ut1_cats(host, cats)
+        if curated:
+            return None
+        if c & UT1_BAD:
+            return "ut1:" + ",".join(sorted(c & UT1_BAD))
+        if is_adult(host, title_text) and host not in ADULT_OK:
+            return "adult"
+        if host in NON_APP_EXACT:
+            return "infra"
+        uf = user_facing(p)
+        if not uf and non_app_host(host):
+            return "infra-no-page"
+        if not uf and not (is_cn(host) or rank <= 3000):
+            return "no-page"
+        return None
+
+    keep: list[dict] = []
+    for e in current:
+        h = host_of(e)
+        p = probe.get(h) or {}
+        text = " ".join([p.get("title", ""), p.get("desc", ""), p.get("kw", "")])
+        why = verdict(h, bool(e.get("curated")), e.get("rank") or 10**7, text)
+        if why:
+            removed.append((e["id"], h, why))
+        else:
+            keep.append(e)
+    print(f"kept {len(keep)} removed {len(removed)} {Counter(r[2].split(':')[0] for r in removed)}", flush=True)
+
+    # Candidate backfill rows (rank order), same checks plus a real homepage.
+    used = {host_of(e) for e in keep} | {bc.apex(host_of(e)) for e in keep}
+    taken = {e["id"] for e in current}
+    cands: list[dict] = []
+    for h in cand_hosts:
+        if h in used or bc.apex(h) in used or is_excluded(h):
+            continue
+        p = probe.get(h)
+        if not user_facing(p):
+            continue
+        text = " ".join([p.get("title", ""), p.get("desc", ""), p.get("kw", "")])
+        rank = b20.blended_rank(h, tranco, china)
+        if verdict(h, False, rank, text):
+            continue
+        title = site_name(p) or bc.title_from_domain(h)
+        eid = bc.make_id(h.split(".")[0] if h.split(".")[0] not in taken else h, taken)
+        zh = name_zh(h, title)
+        cands.append({
+            "id": eid, "name": title, "nameZh": zh, "url": f"https://{h}/", "color": bc.color_for(h, None),
+            "group": "other", "keepAwake": False, "quiet": False,
+            "keywords": bc.keywords_for(title, zh, h, ""), "icon": eid, "iconHost": h, "rank": rank,
+        })
+        used.add(h)
+        used.add(bc.apex(h))
+    need_extra = TARGET + BUFFER - len(keep)
+    print(f"backfill candidates {len(cands)}, need about {need_extra}", flush=True)
+
+    # Wikidata logos for hosts the fast chain is likely to miss (no cached icon, no html icon link).
+    def fast_known(h: str) -> bool:
+        return (I.HOSTS / f"{h}.webp").exists() or (I.OLD_CACHE / f"{h}.bin").exists()
+    wd_hosts = [host_of(e) for e in keep if not fast_known(host_of(e))]
+    print(f"wikidata prefetch {len(wd_hosts)} hosts", flush=True)
+    I.wikidata_prefetch(wd_hosts)
+    print(f"wikidata logos for {len(I.WIKI)} hosts ({time.time()-t0:.0f}s)", flush=True)
+
+    blobs: dict[str, bytes] = {}
+    sources: Counter = Counter()
+
+    def run(rows: list[dict], label: str) -> None:
+        done = 0
+        with ThreadPoolExecutor(max_workers=48) as pool:
+            futs = {pool.submit(I.resolve_entry, e, probe.get(host_of(e))): e for e in rows}
+            for fut in as_completed(futs):
+                e = futs[fut]
+                try:
+                    blob, src = fut.result()
+                except Exception:
+                    blob, src = None, ""
+                if blob:
+                    blobs[e["id"]] = blob
+                    sources[src] += 1
+                done += 1
+                if done % 1000 == 0:
+                    print(f"{label} {done}/{len(rows)} packed={len(blobs)} {time.time()-t0:.0f}s", flush=True)
+
+    run(keep, "icons-current")
+    no_icon = [e for e in keep if e["id"] not in blobs]
+    curated_missing = [e for e in no_icon if e.get("curated")]
+    for e in no_icon:
+        if not e.get("curated"):
+            removed.append((e["id"], host_of(e), "no-icon"))
+    keep = [e for e in keep if e["id"] in blobs or e.get("curated")]
+    print(f"current with icon {sum(1 for e in keep if e['id'] in blobs)}; curated missing {[e['id'] for e in curated_missing]}", flush=True)
+
+    # Backfill in rank order, in slices, until the target holds.
+    added = 0
+    pos = 0
+    while len(keep) < TARGET + BUFFER and pos < len(cands):
+        want = TARGET + BUFFER - len(keep)
+        batch = cands[pos:pos + int(want * 1.4) + 50]
+        pos += len(batch)
+        run(batch, "icons-backfill")
+        for e in batch:
+            if e["id"] in blobs and len(keep) < TARGET + BUFFER:
+                keep.append(e)
+                added += 1
+    print(f"backfilled {added}; total {len(keep)}", flush=True)
+
+    # Same-brand duplicates.
+    def norm(name: str) -> str:
+        return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", name.lower())
+    keep.sort(key=lambda e: (0 if e.get("curated") else 1, e.get("rank") or 10**7))
+    seen: dict[tuple[str, str], dict] = {}
+    deduped = []
+    for e in keep:
+        key = (norm(e["name"]), bc.apex(host_of(e)))
+        if key in seen:
+            removed.append((e["id"], host_of(e), f"duplicate-of:{seen[key]['id']}"))
+            continue
+        seen[key] = e
+        deduped.append(e)
+    keep = deduped
+    # Regional storefronts of one brand: label by country.
+    by_name: dict[str, list[dict]] = {}
+    for e in keep:
+        by_name.setdefault(norm(e["name"]), []).append(e)
+    for group in by_name.values():
+        if len(group) < 2:
+            continue
+        for e in group:
+            if e.get("curated"):
+                continue
+            tld = host_of(e).rsplit(".", 1)[-1]
+            cc = CC_NAMES.get(tld)
+            if cc and not e["name"].endswith(cc):
+                e["name"] = f"{e['name']} {cc}"
+                if e.get("nameZh") and not e["nameZh"].endswith(cc):
+                    e["nameZh"] = f"{e['nameZh']} {cc}"
+    # Top up again if dedupe dipped below target.
+    while len(keep) < TARGET and pos < len(cands):
+        batch = cands[pos:pos + 400]
+        pos += len(batch)
+        run(batch, "icons-topup")
+        for e in batch:
+            if e["id"] in blobs and len(keep) < TARGET + 10:
+                keep.append(e)
+
+    # Classification.
+    import wikidata_desc
+    wd_text = wikidata_desc.fetch([host_of(e) for e in keep])
+    moved = Counter()
+    for e in keep:
+        h = host_of(e)
+        p = probe.get(h) or {}
+        old = e.get("group") or "other"
+        if e.get("curated") and old != "other":
+            continue
+        g = classify2(h) if (h.endswith((".gov.cn", ".edu.cn")) or re.search(r"\.(gov|gob|gouv|edu|ac)\.", h + ".") or h.endswith((".gov", ".edu", ".mil"))) else None
+        if not g:
+            c = ut1_cats(h, cats)
+            for cat in sorted(c):
+                if cat in UT1_GROUP:
+                    g = UT1_GROUP[cat]
+                    break
+        if not g and old not in ("other", "life", "education", "finance"):
+            g = old
+        title = p.get("title", "") or ""
+        if CHALLENGE.search(title):
+            title = ""  # bot-challenge pages say nothing about the site
+        if not g:
+            g = classify2(h, title, p.get("desc", ""), p.get("kw", ""), p.get("site", ""))
+        if not g:
+            g = classify_wd(h, wd_text.get(h.removeprefix("www."), ""))
+        if not g:
+            g = classify_fallback(h, title, p.get("desc", ""))
+        if not g:
+            g = old
+        if g == "finance" and classify2(h, p.get("title", ""), p.get("desc", ""), "", "") == "bank":
+            g = "bank"
+        if g != old:
+            moved[(old, g)] += 1
+        e["group"] = g
+
+    keep.sort(key=lambda e: (e.get("rank") or 10**7, e["name"].lower()))
+    for e in keep:
+        e.pop("curated", None) if False else None
+    groups = Counter(e["group"] for e in keep)
+    order = list(b20.GROUPS[:-1]) + [g for g in NEW_GROUPS if g not in b20.GROUPS] + ["other"]
+    meta.update({
+        "generatedOn": TODAY,
+        "count": len(keep),
+        "groups": {g: groups.get(g, 0) for g in order},
+        "categorySource": "Host patterns, UT1 blacklists categories (Université Toulouse Capitole, CC BY-SA 4.0), homepage title/description keywords",
+        "iconStrategy": "Every row ships a pre-built 32px WebP: official logo, Simple Icons in brand colour, the site's own icon, public favicon services, or the Wikidata/Wikipedia logo. Dark or light monochrome marks carry a tone flag and render on a contrasting chip.",
+        "sort": "Blended rank ascending (min of Tranco 947P2 and NetAPI China; 1 = most visited). The default 'All' view leads with a curated popular-apps row (China + global interleaved in Chinese) and caps brand families on the first screens.",
+        "removedNonApps": len(removed),
+    })
+    shipped = []
+    for e in keep:
+        item = {k: e[k] for k in ("id", "name", "nameZh", "url", "color", "group", "keepAwake", "quiet", "keywords", "icon", "iconHost", "rank", "hint", "hintZh", "curated") if k in e and e[k] not in (None, "")}
+        if "icon" not in item:
+            item["icon"] = e["id"]
+        shipped.append(item)
+    data["meta"] = meta
+    data["services"] = shipped
+    CATALOG.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+    # Pack + tones.
+    items = {e["id"]: blobs[e["id"]] for e in keep if e["id"] in blobs}
+    tones: dict[str, list[str]] = {"dark": [], "light": []}
+    for eid, blob in items.items():
+        t = I.tone_of_blob(blob)
+        if t:
+            tones[t].append(eid)
+    pack_items = dict(items)
+    pack_items["__tones__"] = json.dumps(tones, separators=(",", ":")).encode()
+    import build_icon_pack as bip
+    bip.write_pack(pack_items)
+    missing = [e for e in keep if e["id"] not in items]
+    (OUT / "missing.txt").write_text("".join(f"{e['id']}\t{host_of(e)}\t{e['url']}\n" for e in missing))
+    (OUT / "removed.tsv").write_text("".join(f"{a}\t{b}\t{c}\n" for a, b, c in removed))
+    report = {
+        "total": len(keep), "packed": len(items), "missing": len(missing),
+        "sources": dict(sources), "tones": {k: len(v) for k, v in tones.items()},
+        "removed": dict(Counter(r[2].split(":")[0] for r in removed)), "backfilled": added,
+        "groups": dict(groups.most_common()), "packBytes": bip.PACK.stat().st_size,
+        "moved": {f"{a}->{b}": n for (a, b), n in moved.most_common(30)}, "elapsedSec": round(time.time() - t0),
+    }
+    (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

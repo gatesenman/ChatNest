@@ -8,6 +8,7 @@ import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 import { Icon, X } from "./Icon.tsx";
 import { CATALOG_CARD_HEIGHT, catalogColumns } from "../lib/catalog-layout.ts";
+import { capFamilies, orderForAll } from "../lib/catalog-order.ts";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
 export function Catalog() {
@@ -67,10 +68,12 @@ export function Catalog() {
     );
   }
   const needle = query.trim().toLowerCase();
-  const items = list.filter((entry) => {
+  const filtered = list.filter((entry) => {
     if (group !== "all" && entry.group !== group && !entry.custom) return false;
     return matches(entry, needle);
   });
+  // Search keeps pure rank order; browsing leads with popular apps and caps brand families.
+  const items = needle ? filtered : group === "all" ? orderForAll(filtered, lang) : capFamilies(filtered, 3, 60);
   return (
     <div className="scrim" onMouseDown={store.closeOverlay}>
       <section className="dialog catalog" role="dialog" aria-labelledby="catalog-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -96,7 +99,7 @@ export function Catalog() {
           />
           <div className="chips">
             {GROUPS.map((item) => (
-              <button key={item.id} type="button" className={cx(group === item.id && "on")} onClick={() => setGroup(item.id)}>
+              <button key={item.id} type="button" data-group={item.id} className={cx(group === item.id && "on")} onClick={() => setGroup(item.id)}>
                 {t(`group.${item.id}`)}
                 {groupCounts.get(item.id) ? <span className="chip-n">{groupCounts.get(item.id)}</span> : null}
               </button>

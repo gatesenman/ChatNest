@@ -20,6 +20,15 @@ export type CatalogGroup =
   | "life"
   | "search"
   | "tools"
+  | "gov"
+  | "bank"
+  | "shopping"
+  | "auto"
+  | "realestate"
+  | "health"
+  | "sports"
+  | "tech"
+  | "business"
   | "other";
 
 export type CatalogEntry = {
@@ -49,17 +58,26 @@ export const GROUPS: { id: CatalogGroup | "all"; label: string }[] = [
   { id: "social", label: "Social" },
   { id: "ai", label: "AI" },
   { id: "selling", label: "Commerce & support" },
+  { id: "shopping", label: "Shopping" },
   { id: "video", label: "Video" },
   { id: "music", label: "Music" },
   { id: "news", label: "News" },
+  { id: "sports", label: "Sports" },
   { id: "cloud", label: "Cloud" },
   { id: "dev", label: "Developer" },
   { id: "design", label: "Design" },
   { id: "finance", label: "Finance" },
+  { id: "bank", label: "Banking & insurance" },
   { id: "education", label: "Education" },
   { id: "travel", label: "Travel" },
   { id: "game", label: "Games" },
   { id: "life", label: "Lifestyle" },
+  { id: "health", label: "Health" },
+  { id: "auto", label: "Automotive" },
+  { id: "realestate", label: "Real estate & home" },
+  { id: "gov", label: "Government & public services" },
+  { id: "tech", label: "Technology" },
+  { id: "business", label: "Company sites" },
   { id: "search", label: "Search" },
   { id: "tools", label: "Tools" },
   { id: "other", label: "Other" },
@@ -92,6 +110,8 @@ export async function loadCatalog(): Promise<{ list: CatalogEntry[]; count: numb
   if (CATALOG.length === 1) {
     CATALOG.push(...(data.services as CatalogEntry[]));
     for (const entry of data.services) byId.set(entry.id, entry as CatalogEntry);
+    // Read by the Windows selftest to prove every row has a packed icon.
+    (globalThis as { __chatnestCatalogIds?: string[] }).__chatnestCatalogIds = data.services.map((entry) => entry.id);
   }
   return { list: CATALOG, count: data.meta.count ?? CATALOG.length - 1 };
 }

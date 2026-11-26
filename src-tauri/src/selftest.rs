@@ -136,6 +136,7 @@ fn execute(app: &AppHandle) -> i32 {
         "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'catalog';",
     ));
     steps.push(catalog_size(app));
+    steps.extend(catalog_icon_audit(app));
     steps.push(exercise_overlay(
         app,
         "settings",
@@ -467,6 +468,84 @@ fn catalog_size(app: &AppHandle) -> Step {
             "click={opened} declared={declared} visible={count} icons=[{icons}] wide=[{wide}] narrow=[{narrow}] resized={resized} cols={wide_cols}->{narrow_cols}"
         ),
     }
+}
+
+fn num_after(text: &str, key: &str) -> Option<u64> {
+    text.split(key).nth(1)?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+fn visible_icon_counts(app: &AppHandle) -> String {
+    eval_text(app, "var cards=[].slice.call(document.querySelectorAll('[data-catalog-id]')); var imgs=0, letters=0, custom=0, dark=0, light=0, ids=[]; cards.forEach(function(c){ var id=c.getAttribute('data-catalog-id'); if(id==='custom'){custom++; return;} var i=c.querySelector('img.brand-icon'); if(i && i.complete && i.naturalWidth>0){imgs++; if(i.classList.contains('tone-dark')) dark++; if(i.classList.contains('tone-light')) light++;} else {letters++; ids.push(id);} }); return 'imgs='+imgs+' letters='+letters+' custom='+custom+' dark='+dark+' light='+light+' missingIds='+ids.slice(0,6).join(',');")
+}
+
+/// Every catalog row ships a packed icon; first screens of several groups show
+/// no letter placeholders; dark monochrome logos sit on a light chip.
+fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
+    let mut out = Vec::new();
+    let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(600));
+    // 1) packed == total, via the same command the UI uses.
+    let _ = eval_text(app, "window.__iconAudit='pending'; var ids=window.__chatnestCatalogIds||[]; var inv=window.__TAURI_INTERNALS__&&window.__TAURI_INTERNALS__.invoke; if(!inv){window.__iconAudit='no-invoke'; return 'x';} Promise.all([inv('catalog_icon_missing',{ids:ids}), inv('catalog_icon_stats',{})]).then(function(r){ var m=r[0]||[]; var s=r[1]||{}; window.__iconAudit='total='+ids.length+' packed='+(s.packed||0)+' missing='+m.length+' darkTone='+(s.dark||0)+' lightTone='+(s.light||0)+' first='+m.slice(0,10).join(','); }, function(e){ window.__iconAudit='err:'+e; }); return 'started';");
+    let mut coverage = String::from("pending");
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(150));
+        coverage = eval_text(app, "return String(window.__iconAudit||'');");
+        if coverage != "pending" {
+            break;
+        }
+    }
+    let total = num_after(&coverage, "total=").unwrap_or(0);
+    let missing = num_after(&coverage, "missing=").unwrap_or(u64::MAX);
+    let packed = num_after(&coverage, "packed=").unwrap_or(0);
+    out.push(Step {
+        name: "icon-coverage",
+        ok: opened == "ok" && total >= 20000 && missing == 0 && packed >= total,
+        detail: format!("click={opened} {coverage}"),
+    });
+    // 2) first screen of several groups: no letters.
+    let mut details = Vec::new();
+    let mut all_ok = true;
+    for group in ["all", "messages", "selling", "shopping", "gov", "bank", "news", "other"] {
+        let clicked = eval_text(app, &format!("var b=document.querySelector('.chips [data-group=\"{group}\"]'); if(!b) return 'missing'; b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';"));
+        std::thread::sleep(Duration::from_millis(1100));
+        let counts = visible_icon_counts(app);
+        if group == "all" {
+            shot_point("catalog-all-zh");
+        } else if group == "selling" {
+            shot_point("catalog-china-group");
+        } else if group == "gov" {
+            shot_point("catalog-gov");
+        }
+        let imgs = num_after(&counts, "imgs=").unwrap_or(0);
+        let letters = num_after(&counts, "letters=").unwrap_or(99);
+        let ok = clicked == "ok" && imgs >= 6 && letters == 0;
+        all_ok &= ok;
+        details.push(format!("{group}:[{counts}]"));
+    }
+    let first_ids = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(600));
+    let lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,14).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
+    let china_lead = ["wechat", "taobao", "douyin", "alipay"].iter().all(|id| lead.split(',').any(|x| x == *id));
+    let google_lead = lead.split(',').filter(|x| x.starts_with("google") || *x == "gemini" || *x == "gmail").count();
+    out.push(Step {
+        name: "icon-first-screens",
+        ok: all_ok && china_lead && google_lead <= 3,
+        detail: format!("{first_ids} lead=[{lead}] china-lead={china_lead} google-in-lead={google_lead} {}", details.join(" ")),
+    });
+    // 3) dark monochrome logo contrast (Apple), valid in every theme because the chip colour is fixed.
+    let typed = eval_text(app, "var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Apple'); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok';");
+    std::thread::sleep(Duration::from_millis(1100));
+    let contrast = eval_text(app, "function lum(c){var m=(c||'').match(/[\\d.]+/g); if(!m) return -1; return (0.299*m[0]+0.587*m[1]+0.114*m[2])/255;} var card=document.querySelector('[data-catalog-id=\"apple\"]'); if(!card) return 'no-apple'; var img=card.querySelector('img.brand-icon'); if(!img) return 'no-img'; var cs=getComputedStyle(img); var bg=lum(cs.backgroundColor); var dialog=document.querySelector('.dialog.catalog'); var cardBg=lum(getComputedStyle(card).backgroundColor); var all=[].slice.call(document.querySelectorAll('img.brand-icon.tone-dark')); var weak=all.filter(function(i){return lum(getComputedStyle(i).backgroundColor)<0.7;}).length; return 'tone='+(img.getAttribute('data-tone')||'none')+' chip='+bg.toFixed(2)+' card='+cardBg.toFixed(2)+' darkShown='+all.length+' weak='+weak;");
+    shot_point("catalog-dark-logo");
+    let chip = contrast.split("chip=").nth(1).and_then(|r| r.split(' ').next()).and_then(|n| n.parse::<f32>().ok()).unwrap_or(0.0);
+    out.push(Step {
+        name: "dark-logo-contrast",
+        ok: typed == "ok" && contrast.contains("tone=dark") && chip >= 0.8 && contrast.contains("weak=0"),
+        detail: format!("typed={typed} {contrast}"),
+    });
+    let _ = eval_text(app, "var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    let _ = wait_ui(app, "closed", Duration::from_secs(2));
+    out
 }
 
 fn exercise_tray(app: &AppHandle) -> Step {

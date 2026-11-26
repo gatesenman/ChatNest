@@ -191,3 +191,60 @@ def looks_infra(domain: str) -> bool:
         if lab.endswith("net") and lab in {"whatsapp"}:
             return True
     return False
+
+
+# ---- 0.5.1: hosts with no user-facing page -------------------------------
+import re as _re
+
+# Label fragments that mark infrastructure, telemetry, captive-portal checks,
+# CDNs and ad tech. Matched against the registrable label(s), not the TLD.
+NON_APP_RE = _re.compile(
+    r"(^|[.-])(cdn\d*|cdns|static|statics|assets|img\d*|imgs|images\d*|media\d*|edge|edges|origin|"
+    r"telemetry|metric|metrics|analytics|stats?|tracking|tracker|trk|pixel|beacon|tag|tags|"
+    r"adserver|adserv|adsystem|ads|adtech|adnxs|doubleclick|ocsp|crl|pki|ntp|dns|ns\d*|resolver|"
+    r"captive|portal-detection|connecttest|connectivity|ncsi|msftncsi|generate204|"
+    r"push|notify|update|updates|upgrade|sync|api|apis|gateway|sdk|sdks|log|logs|logging|"
+    r"collect|collector|events?|ingest|rum|monitor|healthcheck|clients?\d*|static-?content|"
+    r"waf|lb|loadbalancer|proxy|relay|tunnel|turn|stun|mqtt|cloudfront|akamai|fastly|edgekey|"
+    r"azurefd|azureedge|trafficmanager|gtm|gslb|cname|dl|download\d+|mirror\d*)([.-]|$)"
+)
+# Exact hosts known to be test/reserved/infra only.
+NON_APP_EXACT = {"gstatic.cn", "googleapis.cn", 
+    "example.com", "example.net", "example.org", "localhost", "invalid", "test.com",
+    "firefox-portal-detection.com", "h264.io", "gwfb.net", "tm-azurefd.net", "virginm.net",
+    "dotaplabs.net", "app-analytics-services.com", "app-measurement.com", "msftconnecttest.com",
+    "sfx.ms", "nflxso.net", "nflxvideo.net", "nflximg.net", "nflxext.com", "tiktok-row.net",
+    "awswaf.com", "amazon.dev", "aliyuncsslbintl.com", "tbcache.com", "ttvnw.net", "xcal.tv",
+    "wsdvs.com", "supertms.com", "quickconnect.to", "shifen.com", "azurewebsites.net",
+}
+
+
+def non_app_host(host: str) -> bool:
+    """True for hosts that are plumbing (CDN, telemetry, captive-portal checks...)."""
+    h = host.lower().removeprefix("www.")
+    if h in NON_APP_EXACT:
+        return True
+    labels = h.split(".")
+    core = ".".join(labels[:-1]) if len(labels) > 1 else h
+    return bool(NON_APP_RE.search(core))
+
+
+ERROR_TITLES = _re.compile(r"^(|404.*|not found|page not found|error.*|index of /.*|domain .*for sale.*|"
+                           r"this domain .*|parked.*|welcome to nginx.*|apache2? .*default page.*|iis windows server|"
+                           r"test page.*|it works!?|coming soon|under construction|default web site page)$", _re.I)
+
+
+def user_facing(probe: dict | None) -> bool:
+    """HTTP/HTML check from probe_sites.py: the homepage answers with an HTML document.
+
+    Bot challenges (Cloudflare "Just a moment", 403 with HTML) still count: real
+    browsers get the site. Parked/default server pages do not.
+    """
+    if not probe or not probe.get("html"):
+        return False
+    title = (probe.get("title") or "").strip()
+    if title and ERROR_TITLES.match(title) and (probe.get("status") or 200) >= 400:
+        return False
+    if _re.match(r"^(domain .*for sale|this domain (is|may be) for sale|parked|welcome to nginx|apache2? .*default page|it works!?)", title, _re.I):
+        return False
+    return True

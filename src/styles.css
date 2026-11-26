@@ -693,3 +693,13 @@ button, .card, .chips button, .tile, .dock-btn { touch-action: manipulation; -we
 .app.assistant-open .pane { /* the native tile shrinks in Rust; this keeps the shell aligned */ }
 
 .catalog header p { line-height: 1.45; max-width: 62ch; }
+
+/* Monochrome marks flagged at pack-build time: keep them visible on every theme. */
+.brand-icon.tone-dark,
+.brand-icon.tone-light {
+  box-sizing: border-box;
+  padding: 16%;
+  object-fit: contain;
+}
+.brand-icon.tone-dark { background: #f4f3ef; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.brand-icon.tone-light { background: #24262b; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
