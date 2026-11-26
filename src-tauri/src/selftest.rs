@@ -385,17 +385,83 @@ fn exercise_network_dialog(app: &AppHandle) -> Step {
     }
 }
 
+fn catalog_layout_js() -> &'static str {
+    "var g=document.querySelector('.grid.virt'); var w=document.querySelector('.virt-window'); var c=document.querySelector('.card'); var m=c&&c.querySelector('.mark'); if(!g||!w||!c||!m) return 'missing'; var cs=getComputedStyle(g); var pad=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0); var inner=g.clientWidth-pad; var gridW=w.getBoundingClientRect().width; var cols=(getComputedStyle(w).gridTemplateColumns||'').trim().split(/\\s+/).filter(Boolean).length; var attr=g.getAttribute('data-catalog-cols')||''; var cr=c.getBoundingClientRect(); var mr=m.getBoundingClientRect(); var mid=Math.abs((mr.left+mr.right)/2-(cr.left+cr.right)/2); var fill=Math.abs(gridW-inner)<=4; return 'inner='+Math.round(inner)+' grid='+Math.round(gridW)+' cols='+cols+' attr='+attr+' fill='+fill+' iconOff='+mid.toFixed(1);"
+}
+
+fn parse_catalog_cols(layout: &str) -> u32 {
+    layout
+        .split("cols=")
+        .nth(1)
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+fn catalog_filled(layout: &str) -> bool {
+    layout.contains("fill=true") && layout.contains("iconOff=") && !layout.contains("missing")
+        && layout
+            .split("iconOff=")
+            .nth(1)
+            .and_then(|rest| rest.split(|c: char| c == ' ' || c == ',').next())
+            .and_then(|n| n.parse::<f32>().ok())
+            .map(|off| off <= 2.0)
+            .unwrap_or(false)
+}
+
 fn catalog_size(app: &AppHandle) -> Step {
     let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
+    let mut narrow = String::new();
+    let mut wide = String::new();
+    let mut resized = false;
+    let window = crate::tiles::main_window(app);
+    let original = window.as_ref().and_then(|w| w.outer_size().ok());
+    let scale = window.as_ref().and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
+    if let (Some(window), Some(original)) = (window.as_ref(), original) {
+        let wide_size = PhysicalSize::new(((1280.0 * scale) as u32).max(original.width), original.height.max((800.0 * scale) as u32));
+        let _ = window.set_size(wide_size);
+        let _ = window.unmaximize();
+        std::thread::sleep(Duration::from_millis(500));
+        resized = true;
+    }
+    wide = eval_text(app, catalog_layout_js());
     shot_point("catalog");
+    let theme_before = eval_text(app, "var a=document.querySelector('.app'); return a ? (a.getAttribute('data-theme')||'') : '';");
+    let _ = eval_text(app, "var a=document.querySelector('.app'); if(a) a.setAttribute('data-theme','paper'); return 'paper';");
+    std::thread::sleep(Duration::from_millis(250));
+    shot_point("catalog-light");
+    let restore = format!(
+        "var a=document.querySelector('.app'); if(a) a.setAttribute('data-theme',{}); return 'restored';",
+        json!(theme_before)
+    );
+    let _ = eval_text(app, &restore);
+    if let (Some(window), Some(original)) = (window.as_ref(), original) {
+        let slim = PhysicalSize::new(((560.0 * scale) as u32).max(600), original.height);
+        let _ = window.set_size(slim);
+        std::thread::sleep(Duration::from_millis(600));
+        narrow = eval_text(app, catalog_layout_js());
+        shot_point("catalog-narrow");
+        let _ = window.set_size(original);
+        std::thread::sleep(Duration::from_millis(400));
+    }
     let declared = eval_text(app, "var g=document.querySelector('[data-catalog-count]'); return g ? g.getAttribute('data-catalog-count') : '';");
     let count = eval_text(app, "return String(document.querySelectorAll('[data-catalog-id]').length) + ' broken=' + [].filter.call(document.querySelectorAll('[data-catalog-id] img'), function(i){return i.complete && i.naturalWidth===0;}).length;");
     let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
     let _ = wait_ui(app, "closed", Duration::from_secs(2));
     let total: usize = declared.parse().ok().unwrap_or(0);
     let broken = count.contains("broken=0");
-    Step { name: "catalog-entries", ok: total >= 2000 && broken, detail: format!("click={opened} declared={declared} visible={count}") }
+    let wide_cols = parse_catalog_cols(&wide);
+    let narrow_cols = parse_catalog_cols(&narrow);
+    let layout_ok = catalog_filled(&wide)
+        && (!resized || (catalog_filled(&narrow) && narrow_cols > 0 && narrow_cols < wide_cols));
+    Step {
+        name: "catalog-entries",
+        ok: total >= 2000 && broken && layout_ok,
+        detail: format!(
+            "click={opened} declared={declared} visible={count} wide=[{wide}] narrow=[{narrow}] resized={resized} cols={wide_cols}->{narrow_cols}"
+        ),
+    }
 }
 
 fn exercise_tray(app: &AppHandle) -> Step {

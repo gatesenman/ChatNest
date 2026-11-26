@@ -7,12 +7,9 @@ import { iconSource } from "../lib/brands.ts";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 import { Icon, X } from "./Icon.tsx";
+import { CATALOG_CARD_HEIGHT, catalogColumns } from "../lib/catalog-layout.ts";
 
 const SWATCHES = ["#25D366", "#4cc2ff", "#f0a73a", "#e5484d", "#5b5fc7", "#111111", "#5fd39a", "#e5588c"];
-const CARD_MIN = 148;
-const CARD_GAP = 10;
-const CARD_HEIGHT = 142;
-
 export function Catalog() {
   const store = useStore();
   const { t, lang } = useT();
@@ -152,7 +149,9 @@ function VirtualGrid({
     const el = scroller.current;
     if (!el) return;
     const measure = () => {
-      setWidth(el.clientWidth);
+      const cs = getComputedStyle(el);
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      setWidth(Math.max(0, el.clientWidth - pad));
       setHeight(el.clientHeight);
     };
     measure();
@@ -160,11 +159,10 @@ function VirtualGrid({
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
-  const inner = Math.max(200, width - 36);
-  const columns = Math.max(1, Math.floor((inner + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+  const columns = catalogColumns(width);
   const rows = Math.ceil(items.length / columns);
-  const startRow = Math.max(0, Math.floor(scroll / CARD_HEIGHT) - 2);
-  const visibleRows = Math.ceil(height / CARD_HEIGHT) + 4;
+  const startRow = Math.max(0, Math.floor(scroll / CATALOG_CARD_HEIGHT) - 2);
+  const visibleRows = Math.ceil(height / CATALOG_CARD_HEIGHT) + 4;
   const endRow = Math.min(rows, startRow + visibleRows);
   const sliceStart = startRow * columns;
   const sliceEnd = Math.min(items.length, endRow * columns);
@@ -173,11 +171,12 @@ function VirtualGrid({
       className="grid virt"
       ref={scroller}
       data-catalog-count={items.length}
+      data-catalog-cols={columns}
       onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
     >
       {items.length === 0 ? <p className="empty">{t("noMatch")}</p> : null}
-      <div className="virt-space" style={{ height: rows * CARD_HEIGHT }}>
-        <div className="virt-window" style={{ top: startRow * CARD_HEIGHT, gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+      <div className="virt-space" style={{ height: rows * CATALOG_CARD_HEIGHT }}>
+        <div className="virt-window" style={{ top: startRow * CATALOG_CARD_HEIGHT, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {items.slice(sliceStart, sliceEnd).map((entry) => {
             const count = counts.get(entry.id) ?? 0;
             const hasIcon = !!iconSource(entry.icon, entry.id);

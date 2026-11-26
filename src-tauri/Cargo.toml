@@ -1,6 +1,6 @@
 [package]
 name = "chatnest"
-version = "0.4.6"
+version = "0.4.7"
 description = "All your chats in one light window."
 authors = ["ChatNest"]
 edition = "2021"
