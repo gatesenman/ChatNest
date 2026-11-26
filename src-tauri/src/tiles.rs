@@ -173,7 +173,7 @@ fn tile_script(id: &str, token: &str) -> String {
     include_str!("inject.js")
         .replace("__CHATNEST_ID__", id)
         .replace("__CHATNEST_TOKEN__", token)
-        .replace("\"__CHATNEST_NATIVE__\"", if cfg!(windows) { "\"1\"" } else { "\"0\"" })
+        .replace("\"__CHATNEST_NATIVE__\"", "\"0\"") // shim always on; WebView2 hook still catches SW-only notifications
 }
 
 fn permission_response(kind: tauri::webview::PermissionKind) -> tauri::webview::PermissionResponse {

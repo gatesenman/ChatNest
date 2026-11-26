@@ -5,7 +5,8 @@ from urllib.parse import urlparse
 GROUPS = [
     "messages", "mail", "work", "social", "ai", "selling",
     "video", "music", "news", "cloud", "dev", "design",
-    "finance", "education", "travel", "game", "life", "other",
+    "finance", "education", "travel", "game", "life",
+    "search", "tools", "other",
 ]
 
 # Keyword → group, applied to domain labels + title + existing keywords (lowercase).
@@ -148,7 +149,32 @@ DOMAIN_GROUP = {
     "wikipedia.org": "education", "wikimedia.org": "education",
     "coursera.org": "education", "udemy.com": "education",
     "meituan.com": "life", "dianping.com": "life",
-    "apple.com": "other", "microsoft.com": "other", "office.com": "work",
+    "apple.com": "tools", "microsoft.com": "tools", "office.com": "work",
+    "google.com": "search", "google.cn": "search", "google.de": "search",
+    "google.fr": "search", "google.co.uk": "search", "google.co.jp": "search",
+    "google.com.hk": "search", "google.com.br": "search", "google.com.tw": "search",
+    "google.com.au": "search", "google.co.kr": "search", "google.ca": "search",
+    "google.ru": "search", "bing.com": "search", "baidu.com": "search",
+    "baidu.cn": "search", "duckduckgo.com": "search", "yahoo.com": "search",
+    "yahoo.co.jp": "search", "yandex.ru": "search", "yandex.com": "search",
+    "ecosia.org": "search", "qwant.com": "search", "startpage.com": "search",
+    "sogou.com": "search", "so.com": "search", "360.cn": "search",
+    "translate.google.com": "tools", "mozilla.org": "tools", "firefox.com": "tools",
+    "opera.com": "tools", "brave.com": "tools", "vivaldi.com": "tools",
+    "windows.com": "tools", "samsung.com": "tools", "samsung.com.cn": "tools",
+    "huawei.com": "tools", "xiaomi.com": "tools", "ibm.com": "tools",
+    "oracle.com": "tools", "intuit.com": "finance", "qq.com": "messages",
+    "azure.com": "cloud", "cloud.microsoft": "cloud", "oraclecloud.com": "cloud",
+    "yandexcloud.net": "cloud", "ovhcloud.com": "cloud", "myhuaweicloud.com": "cloud",
+    "hicloud.com": "cloud", "samsungcloud.com": "cloud", "wordpress.org": "dev",
+    "wordpress.com": "work", "blogspot.com": "social", "msn.com": "news",
+    "dzen.ru": "news", "amazonvideo.com": "video", "amazonalexa.com": "life",
+    "nginx.org": "dev", "nginx.com": "dev", "apache.org": "dev", "f5.com": "dev",
+    "workers.dev": "dev", "tencent.com": "life", "meta.com": "social",
+    "metacritic.com": "news", "europa.eu": "news", "nih.gov": "education",
+    "cloudflare.com": "dev", "gandi.net": "tools", "ui.com": "tools",
+    "google.dev": "dev", "google.org": "education",
+
     "live.com": "mail", "microsoftonline.com": "work",
     "icloud.com": "cloud", "office365.com": "work",
 }
@@ -213,4 +239,28 @@ def classify(domain: str, title: str = "", keywords: str = "", preset: str | Non
                 return group
             if len(parts) > 1 and all(part in hay_tokens for part in parts):
                 return group
+    return classify_by_suffix(d)
+
+def classify_by_suffix(d: str) -> str:
+    labels = d.split(".")
+    if not labels:
+        return "other"
+    if labels[-1] in {"gov"} or (len(labels) >= 2 and labels[-2] == "gov"):
+        return "education"
+    if labels[-1] == "edu" or (len(labels) >= 2 and labels[-2] == "edu"):
+        return "education"
+    if labels[-1] == "mil":
+        return "education"
+    # search engine country sites: google.*, bing.*, baidu.*, yandex.*, yahoo.*
+    apex_name = labels[0] if labels else ""
+    if len(labels) >= 2 and labels[-2] in {"co", "com", "or", "ne", "ac"} and labels[-1] in {"uk", "jp", "kr", "in", "id"}:
+        apex_name = labels[-3] if len(labels) >= 3 else apex_name
+    elif len(labels) >= 2:
+        apex_name = labels[-2]
+    if apex_name in {"google", "bing", "baidu", "yandex", "yahoo", "duckduckgo", "sogou", "ecosia", "qwant", "startpage"}:
+        return "search"
+    if apex_name in {"mozilla", "firefox", "opera", "brave", "vivaldi", "apple", "microsoft", "windows", "samsung", "huawei", "xiaomi", "sony", "lg", "lenovo", "dell", "hp", "asus", "acer", "ibm", "oracle", "cisco", "intel", "amd", "nvidia"}:
+        return "tools"
+    if apex_name in {"azure", "aws", "digitalocean", "linode", "ovh", "hetzner", "vultr", "oraclecloud", "alibabacloud", "huaweicloud", "qcloud", "myhuaweicloud"}:
+        return "cloud"
     return "other"

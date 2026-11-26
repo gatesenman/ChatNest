@@ -54,6 +54,11 @@ pub fn fit_zoom(user: f64, pane_css_at_1: f64, need: Option<Need>) -> f64 {
 
 /// Record an overflow report. Returns true when the tile's zoom should be recomputed.
 pub fn report(id: &str, host: &str, need: u32, have: u32) -> bool {
+    // A parked 1×1 webview reports have≈2 CSS px; fitting that would shrink the
+    // real pane the next time the tile is shown.
+    if have < 80 {
+        return false;
+    }
     with(|fit| {
         fit.hosts.insert(id.to_string(), host.to_string());
         let key = (id.to_string(), host.to_string());

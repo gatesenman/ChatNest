@@ -318,8 +318,11 @@ pub(crate) fn shot_point(name: &str) {
         restore_if_minimized(app, name);
     }
     if std::env::var("CHATNEST_SELFTEST_SHOTS").ok().as_deref() == Some("1") {
+        // Sleep first: go.ps1 PrintWindows the main HWND as soon as it sees this line.
+        let pause = if name == "wechat" { 1600 } else { 700 };
+        std::thread::sleep(Duration::from_millis(pause));
         crate::diag::line(&format!("shot-point {name}"));
-        std::thread::sleep(Duration::from_millis(900));
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 

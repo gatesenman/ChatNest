@@ -200,7 +200,10 @@ pub fn run(app: &AppHandle, id: &str, other: &str) -> Vec<Step> {
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+    let _ = crate::tiles::focus(app, id);
+    std::thread::sleep(Duration::from_millis(500));
     let wx = metrics(app, id);
+    crate::diag::line(&format!("wechat-shot-prep {wx}"));
     crate::selftest::shot_point("wechat");
     let note = crate::session::route_note(id).unwrap_or_default();
     out.push(Step {
@@ -243,7 +246,7 @@ fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
     let _ = crate::tiles::focus(app, other);
     std::thread::sleep(Duration::from_millis(400));
     let before_history = crate::notify::history_count(app);
-    let source = if cfg!(windows) { "webview2|" } else { "page|" };
+    let source = ""; // page shim or webview2 hook; match on tile + title
 
     let fired = tile_eval(app, id, "fire(); return 'fired';");
     let line = wait_recent(&format!("{source}{id}|ChatNest test|shown"), Duration::from_secs(6));

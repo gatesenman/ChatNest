@@ -124,6 +124,8 @@ const STR: Record<string, Record<Lang, string>> = {
   "group.travel": { en: "Travel", "zh-CN": "旅行出行" },
   "group.game": { en: "Games", "zh-CN": "游戏" },
   "group.life": { en: "Lifestyle", "zh-CN": "生活服务" },
+  "group.search": { en: "Search", "zh-CN": "搜索" },
+  "group.tools": { en: "Tools", "zh-CN": "软件工具" },
   "group.other": { en: "Other", "zh-CN": "其他" },
   catalogCount: { en: "{n} apps", "zh-CN": "{n} 款应用" },
   popOut: { en: "Open in its own window", "zh-CN": "弹出为独立窗口" },

@@ -50,9 +50,22 @@ fn in_front(app: &AppHandle, id: &str) -> bool {
 }
 
 /// A page (or WebView2) notification for tile `id`.
+static DEDUPE: Mutex<Vec<(String, String, String, i64)>> = Mutex::new(Vec::new());
+
 pub fn incoming(app: &AppHandle, id: &str, heading: &str, body: &str, nid: Option<String>, source: &str) {
     let heading: String = heading.chars().take(120).collect();
     let body: String = body.chars().take(240).collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    if let Ok(mut seen) = DEDUPE.lock() {
+        seen.retain(|(_, _, _, at)| now - *at < 2000);
+        if seen.iter().any(|(tid, h, b, _)| tid == id && h == &heading && b == &body) {
+            return;
+        }
+        seen.push((id.to_string(), heading.clone(), body.clone(), now));
+    }
     crate::session::inbox_push(id, &heading, &body, source);
     let front = in_front(app, id);
     let Some((label, sound)) = crate::session::notification_gate(id, &format!("{heading}\n{body}"), front) else {

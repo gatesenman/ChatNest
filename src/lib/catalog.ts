@@ -18,6 +18,8 @@ export type CatalogGroup =
   | "travel"
   | "game"
   | "life"
+  | "search"
+  | "tools"
   | "other";
 
 export type CatalogEntry = {
@@ -58,6 +60,8 @@ export const GROUPS: { id: CatalogGroup | "all"; label: string }[] = [
   { id: "travel", label: "Travel" },
   { id: "game", label: "Games" },
   { id: "life", label: "Lifestyle" },
+  { id: "search", label: "Search" },
+  { id: "tools", label: "Tools" },
   { id: "other", label: "Other" },
 ];
 
