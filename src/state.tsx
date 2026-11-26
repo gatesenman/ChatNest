@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "./lib/backend.ts";
+import { syncToastIcons } from "./lib/toast-icon.ts";
 import { useT } from "./lib/i18n.ts";
 import { findCatalog } from "./lib/catalog.ts";
 import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } from "./lib/logic.ts";
@@ -86,6 +87,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const shotApplied = useRef(false);
   const snapRef = useRef<Snapshot | null>(null);
   snapRef.current = snap;
+
+  useEffect(() => {
+    if (snap?.desktop) syncToastIcons(snap.tiles);
+  }, [snap]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000);

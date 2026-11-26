@@ -147,6 +147,7 @@ pub fn sync(app: &AppHandle) -> Result<(), String> {
 pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
     crate::diag::line(&format!("focus {id}"));
     session::focus(app, id)?;
+    crate::notify::clear_tile(app, id);
     ensure(app, id)?;
     present(app);
     layout(app);
@@ -160,6 +161,7 @@ fn tile_script(id: &str, token: &str) -> String {
     include_str!("inject.js")
         .replace("__CHATNEST_ID__", id)
         .replace("__CHATNEST_TOKEN__", token)
+        .replace("\"__CHATNEST_NATIVE__\"", if cfg!(windows) { "\"1\"" } else { "\"0\"" })
 }
 
 fn permission_response(kind: tauri::webview::PermissionKind) -> tauri::webview::PermissionResponse {
@@ -301,9 +303,10 @@ fn ensure_child(
         .on_new_window(move |target, _features| open_popup(&app_popup, target, &directory_popup, bytes, Some(args_popup.clone())))
         .on_permission_request(|_webview, kind| permission_response(kind));
     let (position, size) = content_rect(window);
-    window
+    let webview = window
         .add_child(builder, position, size)
         .map_err(|error| error.to_string())?;
+    crate::notify::hook(app, id, &webview);
     let _ = set_zoom(app, id, tile.zoom);
     crate::diag::line(&format!("ensure {id} child bounds set, not parked"));
     Ok(())
@@ -948,6 +951,7 @@ fn ensure_float(app: &AppHandle, tile: &session::TileBrief) -> Result<(), String
         builder = builder.additional_browser_args(&args);
     }
     let window = builder.build().map_err(|error| error.to_string())?;
+    crate::notify::hook(app, id, window.as_ref());
     watch_float(app, id, &window);
     let _ = set_zoom(app, id, tile.zoom);
     crate::diag::line(&format!("ensure {id} float open"));

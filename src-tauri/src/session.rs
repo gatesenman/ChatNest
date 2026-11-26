@@ -35,6 +35,7 @@ pub struct Session {
     last_payload: HashMap<String, (String, i64)>,
     last_rich: HashMap<String, i64>,
     last_notify: HashMap<String, i64>,
+    last_notify_text: HashMap<String, (String, i64)>,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +53,8 @@ struct Report {
     have: Option<u32>,
     #[serde(default)]
     host: Option<String>,
+    #[serde(default)]
+    nid: Option<String>,
 }
 
 pub enum ReportEffect {
@@ -111,6 +114,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             last_payload: HashMap::new(),
             last_rich: HashMap::new(),
             last_notify: HashMap::new(),
+            last_notify_text: HashMap::new(),
         }));
     {
         let mut session = lock();
@@ -195,6 +199,7 @@ pub fn publish(app: &AppHandle) -> Snapshot {
         let _ = window.set_title(&window_title(&snapshot));
     }
     crate::tray::refresh(app, &snapshot);
+    crate::notify::refresh_badges(app, aggregate_unread(&snapshot.tiles));
     let _ = app.emit("state", &snapshot);
     snapshot
 }
@@ -490,6 +495,7 @@ pub fn add_tile(app: &AppHandle, input: AddTile) -> Result<(AddTileResult, bool)
         title_unread: 0,
         dom_unread: 0,
         dom_unread_at: 0,
+        notify_unread: 0,
         last_used: now,
         sleeping: limited,
         enabled: !limited,
@@ -603,6 +609,10 @@ pub fn focus(app: &AppHandle, id: &str) -> Result<(), String> {
     }
     tile.sleeping = false;
     tile.last_used = now;
+    if tile.notify_unread > 0 {
+        tile.notify_unread = 0;
+        tile.unread = display_unread(tile, now);
+    }
     session.model.active_id = Some(id.to_string());
     session.overlay = false;
     session.dirty = true;
@@ -828,6 +838,10 @@ fn set_title_unread(app: &AppHandle, id: &str, count: u32) -> ReportEffect {
         return ReportEffect::None;
     }
     let previous = display_unread(&session.model.tiles[index], now);
+    if count == 0 && session.model.tiles[index].title_unread > 0 {
+        // The site says everything is read (e.g. read on the phone): drop toast counts too.
+        session.model.tiles[index].notify_unread = 0;
+    }
     session.model.tiles[index].title_unread = count;
     refresh_unread(&mut session.model.tiles[index], now);
     let current = session.model.tiles[index].unread;
@@ -880,32 +894,10 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
     session.last_payload.insert(report.id.clone(), (raw.to_string(), now));
     match report.kind.as_str() {
         "notification" => {
-            let (weekday, minutes) = logic::local_clock();
-            let settings = session.model.settings.clone();
-            let Some(index) = session.model.tiles.iter().position(|tile| tile.id == report.id) else {
-                return ReportEffect::None;
-            };
-            let blocked = notifications_blocked(&settings, &session.model.tiles[index], now, weekday, minutes);
-            let name = session.model.tiles[index].name.clone();
-            let emoji = session.model.tiles[index].emoji.clone();
-            let id = report.id.clone();
-            if blocked {
-                return ReportEffect::None;
-            }
-            if session.last_notify.get(&id).is_some_and(|stamp| now - stamp < 1_200) {
-                return ReportEffect::None;
-            }
-            session.last_notify.insert(id.clone(), now);
-            session.last_rich.insert(id.clone(), now);
             drop(session);
             let heading = report.title.unwrap_or_default();
             let body = report.body.unwrap_or_default();
-            let title = match emoji {
-                Some(emoji) => format!("{emoji} {name}"),
-                None => name,
-            };
-            let message = if body.is_empty() { heading } else { body };
-            notify(app, &id, &title, &message);
+            crate::notify::incoming(app, &report.id, &heading, &body, report.nid, "page");
             ReportEffect::None
         }
         "dom" => {
@@ -977,6 +969,40 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
     }
 }
 
+/// Should a page notification for this tile reach the desktop? Applies mute, pause and
+/// quiet hours, drops an identical repeat within 1.2 s, and counts it on the tile's
+/// badge when the tile is not in front. Returns the toast heading and the sound flag.
+pub fn notification_gate(id: &str, content: &str, in_front: bool) -> Option<(String, bool)> {
+    let mut session = lock();
+    let now = now_ms();
+    let (weekday, minutes) = logic::local_clock();
+    let settings = session.model.settings.clone();
+    let index = session.model.tiles.iter().position(|tile| tile.id == id)?;
+    let fingerprint = format!("{id}|{content}");
+    let repeat = session.last_notify_text.get(id).is_some_and(|(text, stamp)| *text == fingerprint && now - stamp < 1_200);
+    if repeat {
+        return None;
+    }
+    session.last_notify_text.insert(id.to_string(), (fingerprint, now));
+    session.last_notify.insert(id.to_string(), now);
+    session.last_rich.insert(id.to_string(), now);
+    if !in_front {
+        let tile = &mut session.model.tiles[index];
+        tile.notify_unread = (tile.notify_unread + 1).min(999);
+        tile.unread = display_unread(tile, now);
+        session.dirty = true;
+    }
+    let tile = &session.model.tiles[index];
+    if notifications_blocked(&settings, tile, now, weekday, minutes) {
+        return None;
+    }
+    let label = match &tile.emoji {
+        Some(emoji) => format!("{emoji} {}", tile.name),
+        None => tile.name.clone(),
+    };
+    Some((label, settings.notify_sound))
+}
+
 pub fn tile_zoom(id: &str) -> Option<f64> {
     lock().model.tiles.iter().find(|tile| tile.id == id).map(|tile| tile.zoom)
 }
@@ -1004,21 +1030,7 @@ pub fn assign_zoom(app: &AppHandle, id: &str, zoom: f64) -> Option<f64> {
 }
 
 fn notify(app: &AppHandle, id: &str, title: &str, body: &str) {
-    if std::env::var("CHATNEST_DEBUG").is_ok() {
-        eprintln!("chatnest notify {id}: {title} | {body}");
-    }
-    use tauri_plugin_notification::NotificationExt;
-    let mut builder = app.notification().builder().title(title);
-    if !body.is_empty() {
-        builder = builder.body(body);
-    }
-    if let Err(error) = builder.show() {
-        eprintln!("chatnest notification: {error}");
-    }
-    let sound = lock().model.settings.notify_sound;
-    if sound {
-        let _ = app.emit("chime", serde_json::json!({ "id": id }));
-    }
+    crate::notify::count_toast(app, id, title, body);
 }
 
 fn clean_emoji(emoji: Option<String>) -> Option<String> {

@@ -3,6 +3,7 @@ mod favicon;
 mod fit;
 mod logic;
 mod model;
+mod notify;
 mod proxy;
 mod selftest;
 mod selftest_page;
@@ -113,6 +114,7 @@ pub fn run() {
             sync_tiles,
             add_tile,
             remove_tile,
+            set_toast_icon,
             reorder_tiles,
             focus_tile,
             update_tile,
@@ -291,6 +293,11 @@ async fn add_tile(app: tauri::AppHandle, input: AddTile) -> Result<AddTileResult
         })
     })
     .await
+}
+
+#[tauri::command]
+async fn set_toast_icon(app: tauri::AppHandle, id: String, png: String) -> Result<(), String> {
+    off_ui(move || notify::save_icon(&app, &id, &png)).await
 }
 
 #[tauri::command]

@@ -164,7 +164,7 @@ fn execute(app: &AppHandle) -> i32 {
 
     match add(app, "Wide", "https://example.com/") {
         Ok(wide) => {
-            for step in crate::selftest_page::run(app, &wide) {
+            for step in crate::selftest_page::run(app, &wide, &second) {
                 steps.push(step);
             }
             crate::tiles::close(app, &wide);

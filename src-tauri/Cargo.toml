@@ -1,6 +1,6 @@
 [package]
 name = "chatnest"
-version = "0.4.2"
+version = "0.4.3"
 description = "All your chats in one light window."
 authors = ["ChatNest"]
 edition = "2021"
@@ -39,6 +39,8 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "UI_Notifications"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",

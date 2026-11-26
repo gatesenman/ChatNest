@@ -95,8 +95,8 @@ export function notificationsBlocked(settings: Settings, tile: Pick<Tile, "muted
   return false;
 }
 
-export function displayUnread(tile: Pick<Tile, "titleUnread" | "domUnread" | "domUnreadAt">, now: number): number {
-  const dom = now - tile.domUnreadAt < 20_000 ? tile.domUnread : 0;
+export function displayUnread(tile: Pick<Tile, "titleUnread" | "domUnread" | "domUnreadAt" | "notifyUnread">, now: number): number {
+  const dom = Math.max(now - tile.domUnreadAt < 20_000 ? tile.domUnread : 0, tile.notifyUnread ?? 0);
   return Math.max(tile.titleUnread, dom);
 }
 

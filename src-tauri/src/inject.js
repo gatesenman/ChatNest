@@ -43,17 +43,81 @@
       .catch(() => {});
   }
 
-  try {
-    function Wrapped(title, options) {
-      const body = options && options.body ? String(options.body).slice(0, 180) : "";
-      send({ kind: "notification", title: title == null ? "" : String(title).slice(0, 120), body });
+  // Notifications. On Windows the host intercepts WebView2's own notifications
+  // (page `new Notification` and service-worker `showNotification` alike), which keeps
+  // real click semantics. Elsewhere this shim reports them and replays clicks.
+  const NATIVE_NOTIFY = "__CHATNEST_NATIVE__" === "1";
+  if (!NATIVE_NOTIFY) {
+    const clickHandlers = new Map();
+    let seq = 0;
+    const report = (title, options, onClick) => {
+      const nid = "p" + Date.now().toString(36) + "-" + (seq += 1);
+      clickHandlers.set(nid, onClick);
+      if (clickHandlers.size > 50) clickHandlers.delete(clickHandlers.keys().next().value);
+      const body = options && options.body ? String(options.body).slice(0, 240) : "";
+      send({ kind: "notification", title: title == null ? "" : String(title).slice(0, 120), body, nid });
+    };
+    window.__chatnestNotifyClick = (nid) => {
+      const handler = clickHandlers.get(nid);
+      clickHandlers.delete(nid);
+      try {
+        window.focus();
+      } catch (error) {
+        /* ignore */
+      }
+      if (handler) handler();
+    };
+    try {
+      class ChatNestNotification extends EventTarget {
+        constructor(title, options) {
+          super();
+          const opts = options || {};
+          this.title = title == null ? "" : String(title);
+          this.body = opts.body == null ? "" : String(opts.body);
+          this.tag = opts.tag == null ? "" : String(opts.tag);
+          this.data = opts.data === undefined ? null : opts.data;
+          this.icon = opts.icon || "";
+          this.silent = !!opts.silent;
+          this.onclick = null;
+          this.onclose = null;
+          this.onshow = null;
+          this.onerror = null;
+          const fire = (type) => {
+            const event = new Event(type, { cancelable: true });
+            this.dispatchEvent(event);
+            const own = this["on" + type];
+            if (typeof own === "function") own.call(this, event);
+          };
+          report(this.title, opts, () => fire("click"));
+          setTimeout(() => fire("show"), 0);
+          this.close = () => fire("close");
+        }
+        static get permission() {
+          return "granted";
+        }
+        static requestPermission(callback) {
+          if (typeof callback === "function") callback("granted");
+          return Promise.resolve("granted");
+        }
+        static get maxActions() {
+          return 2;
+        }
+      }
+      Object.defineProperty(window, "Notification", { value: ChatNestNotification, writable: true, configurable: true });
+    } catch (error) {
+      /* keep the page's own Notification if the engine refuses the override */
     }
-    Wrapped.permission = "granted";
-    Wrapped.requestPermission = () => Promise.resolve("granted");
-    Wrapped.maxActions = 0;
-    window.Notification = Wrapped;
-  } catch (error) {
-    /* keep the page's own Notification if the engine refuses the override */
+    try {
+      const proto = window.ServiceWorkerRegistration && window.ServiceWorkerRegistration.prototype;
+      if (proto && typeof proto.showNotification === "function") {
+        proto.showNotification = function showNotification(title, options) {
+          report(title, options || {}, () => {});
+          return Promise.resolve();
+        };
+      }
+    } catch (error) {
+      /* ignore */
+    }
   }
 
   window.addEventListener(

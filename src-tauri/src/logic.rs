@@ -219,7 +219,7 @@ pub fn display_unread(tile: &Tile, now: i64) -> u32 {
     } else {
         0
     };
-    tile.title_unread.max(dom)
+    tile.title_unread.max(dom).max(tile.notify_unread)
 }
 
 pub fn refresh_unread(tile: &mut Tile, now: i64) {

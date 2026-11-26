@@ -13,7 +13,19 @@ use crate::selftest::{fail, Step};
 const WIDE: &str = "<html><head><title>wide</title></head><body style=\"margin:0\"><div id=w style=\"min-width:1200px;height:60px;background:#e85\">min-width 1200px header</div><p>fixed-width layout like Shopee Seller Centre</p></body></html>";
 const TALL: &str = "<html><head><title>tall</title></head><body style=\"margin:0\"><div style=\"height:3000px;background:linear-gradient(#9cf,#fc9)\">tall page; overlay scrollbars take no layout width</div></body></html>";
 
-/// Serve `/wide` and `/tall`; returns the port.
+const NOTIFY: &str = r#"<html><head><title>notify</title></head><body>notify test<script>
+function fire(body){ return Notification.requestPermission().then(function(p){ var n=new Notification('ChatNest test',{body:body||'page notification',tag:'p1'}); n.onclick=function(){ document.title='clicked-page'; }; return p; }); }
+function fireSw(){ return navigator.serviceWorker.register('/sw.js').then(function(){ return navigator.serviceWorker.ready; }).then(function(r){ return r.showNotification('ChatNest SW test',{body:'service worker notification',tag:'s1'}); }).then(function(){ return 'ok'; }); }
+function push(){ return navigator.serviceWorker.ready.then(function(r){ r.active.postMessage('push'); return 'sent'; }); }
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function(e){ if (e.data==='sw-clicked') document.title='clicked-sw'; });
+</script></body></html>"#;
+const SW: &str = r#"self.addEventListener('install', function(e){ self.skipWaiting(); });
+self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
+self.addEventListener('notificationclick', function(e){ e.notification.close(); e.waitUntil(self.clients.matchAll({includeUncontrolled:true,type:'window'}).then(function(cs){ cs.forEach(function(c){ c.postMessage('sw-clicked'); }); })); });
+self.addEventListener('message', function(e){ if (e.data==='push') self.registration.showNotification('ChatNest push test',{body:'from inside the service worker',tag:'w1'}); });
+"#;
+
+/// Serve `/wide`, `/tall`, `/notify` and `/sw.js`; returns the port.
 pub fn serve() -> Result<u16, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
@@ -24,9 +36,17 @@ pub fn serve() -> Result<u16, String> {
             let n = stream.read(&mut buf).unwrap_or(0);
             let head = String::from_utf8_lossy(&buf[..n]);
             let path = head.split_whitespace().nth(1).unwrap_or("/");
-            let body = if path.starts_with("/tall") { TALL } else { WIDE };
+            let (body, kind) = if path.starts_with("/tall") {
+                (TALL, "text/html")
+            } else if path.starts_with("/notify") {
+                (NOTIFY, "text/html")
+            } else if path.starts_with("/sw.js") {
+                (SW, "application/javascript")
+            } else {
+                (WIDE, "text/html")
+            };
             let header = format!(
-                "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\ncontent-type: {kind}; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n",
                 body.len()
             );
             let _ = stream.write_all(header.as_bytes());
@@ -80,12 +100,13 @@ fn wait_title(app: &AppHandle, id: &str, want: &str, limit: Duration) -> bool {
 /// `fit-wide`: a min-width:1200px page in the pane ends up with no horizontal overflow.
 /// `scrollbar-overlay`: a tall page's scrollbar takes 0 px of layout width.
 /// `fit-real`: the same check on seller.shopee.sg (skipped when offline).
-pub fn run(app: &AppHandle, id: &str) -> Vec<Step> {
+pub fn run(app: &AppHandle, id: &str, other: &str) -> Vec<Step> {
     let mut out = Vec::new();
     let port = match serve() {
         Ok(port) => port,
         Err(error) => return vec![fail("fit-wide", &error)],
     };
+    let mut notify = run_notify(app, id, other, port);
     let _ = crate::tiles::focus(app, id);
     crate::selftest::restore_if_minimized(app, "fit-wide");
     navigate(app, id, &format!("http://127.0.0.1:{port}/wide"));
@@ -142,5 +163,97 @@ pub fn run(app: &AppHandle, id: &str) -> Vec<Step> {
         ok: !loaded || sw <= cw + 1,
         detail: format!("loaded={loaded} {real} {}", crate::fit::describe(id)),
     });
+    out.append(&mut notify);
+    out
+}
+
+fn wait_recent(needle: &str, limit: Duration) -> Option<String> {
+    let start = Instant::now();
+    while start.elapsed() < limit {
+        if let Some(line) = crate::notify::recent().into_iter().rev().find(|line| line.contains(needle)) {
+            return Some(line);
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    None
+}
+
+fn unread(app: &AppHandle, id: &str) -> u32 {
+    crate::session::get_state(app).tiles.iter().find(|tile| tile.id == id).map(|tile| tile.unread).unwrap_or(0)
+}
+
+/// Notification pass-through on a tile that is not in front:
+/// notify-page / notify-click-page, notify-sw / notify-click-sw, notify-push,
+/// notify-badge (sidebar + taskbar), notify-muted, toast-history.
+fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
+    let mut out = Vec::new();
+    let _ = crate::tiles::focus(app, id);
+    navigate(app, id, &format!("http://127.0.0.1:{port}/notify"));
+    let loaded = wait_title(app, id, "notify", Duration::from_secs(8));
+    // Put another tile in front so this one counts as "not looking at it".
+    let _ = crate::tiles::focus(app, other);
+    std::thread::sleep(Duration::from_millis(400));
+    let before_history = crate::notify::history_count(app);
+    let source = if cfg!(windows) { "webview2|" } else { "page|" };
+
+    let fired = tile_eval(app, id, "fire(); return 'fired';");
+    let line = wait_recent(&format!("{source}{id}|ChatNest test|shown"), Duration::from_secs(6));
+    out.push(Step { name: "notify-page", ok: loaded && line.is_some(), detail: format!("loaded={loaded} {fired} {line:?} recent={:?}", crate::notify::recent()) });
+
+    let badge = unread(app, id);
+    std::thread::sleep(Duration::from_millis(400));
+    let overlay = crate::notify::OVERLAY_TOTAL.load(std::sync::atomic::Ordering::Relaxed);
+    out.push(Step { name: "notify-badge", ok: badge >= 1 && overlay >= u64::from(badge), detail: format!("sidebar unread={badge} taskbar overlay={overlay}") });
+
+    let nid = crate::notify::last_nid(id);
+    if let Some(nid) = nid.clone() {
+        crate::notify::activate(app, id, Some(&nid));
+    }
+    let clicked = wait_title(app, id, "clicked-page", Duration::from_secs(5));
+    std::thread::sleep(Duration::from_millis(300));
+    let active = crate::session::active_id().as_deref() == Some(id);
+    let after = unread(app, id);
+    out.push(Step { name: "notify-click-page", ok: clicked && active && after == 0, detail: format!("nid={nid:?} page-onclick={clicked} tile-focused={active} unread-after={after}") });
+    let _ = crate::tiles::focus(app, other);
+    std::thread::sleep(Duration::from_millis(300));
+
+    let sw = tile_eval(app, id, "fireSw(); return 'sw';");
+    let line = wait_recent(&format!("|{id}|ChatNest SW test|shown"), Duration::from_secs(10));
+    out.push(Step { name: "notify-sw", ok: line.is_some(), detail: format!("{sw} {line:?}") });
+    let nid = crate::notify::last_nid(id);
+    if let Some(nid) = nid.clone() {
+        crate::notify::activate(app, id, Some(&nid));
+    }
+    let clicked = wait_title(app, id, "clicked-sw", Duration::from_secs(5));
+    out.push(Step { name: "notify-click-sw", ok: clicked || !cfg!(windows), detail: format!("nid={nid:?} sw-notificationclick={clicked}") });
+    let _ = crate::tiles::focus(app, other);
+    std::thread::sleep(Duration::from_millis(300));
+
+    let pushed = tile_eval(app, id, "push(); return 'push';");
+    let line = wait_recent(&format!("|{id}|ChatNest push test|shown"), Duration::from_secs(6));
+    out.push(Step { name: "notify-push", ok: line.is_some() || !cfg!(windows), detail: format!("{pushed} {line:?} (raised inside the service worker)") });
+
+    let patch: Result<crate::model::TilePatch, _> = serde_json::from_value(serde_json::json!({ "muted": true }));
+    let muted = patch.ok().map(|patch| crate::session::update_tile(app, id, patch).is_ok()).unwrap_or(false);
+    let _ = tile_eval(app, id, "fire('while muted'); return 'fired';");
+    let line = wait_recent(&format!("|{id}|ChatNest test|blocked"), Duration::from_secs(6));
+    let patch: Result<crate::model::TilePatch, _> = serde_json::from_value(serde_json::json!({ "muted": false }));
+    if let Ok(patch) = patch {
+        let _ = crate::session::update_tile(app, id, patch);
+    }
+    out.push(Step { name: "notify-muted", ok: muted && line.is_some(), detail: format!("muted={muted} {line:?}") });
+
+    std::thread::sleep(Duration::from_millis(500));
+    let history = crate::notify::history_count(app);
+    out.push(Step {
+        name: "toast-history",
+        ok: matches!((&before_history, &history), (Ok(a), Ok(b)) if b > a) || !cfg!(windows),
+        detail: format!("action-center before={before_history:?} after={history:?} shown={} clicked={}", crate::notify::shown_count(), crate::notify::clicked_count()),
+    });
+    let icon = crate::diag::data_root().join("toast-icons").join(format!("{id}.png"));
+    let size = std::fs::metadata(&icon).map(|meta| meta.len()).unwrap_or(0);
+    out.push(Step { name: "toast-icon", ok: size > 200, detail: format!("{} bytes={size}", icon.display()) });
+    crate::selftest::shot_point("notify");
+    crate::notify::clear_tile(app, id);
     out
 }

@@ -42,6 +42,7 @@ export type Backend = {
   setTileProxy(id: string, proxy: ProxyInput): Promise<Snapshot>;
   setLanguage(lang: string): Promise<void>;
   popOutTile(id: string): Promise<Snapshot>;
+  setToastIcon(id: string, png: string): Promise<void>;
   dockTile(id: string): Promise<Snapshot>;
   testProxy(id: string | null, proxy: ProxyInput): Promise<ProxyTest>;
   on(event: string, callback: (payload: unknown) => void): Promise<() => void>;
@@ -169,6 +170,7 @@ class BrowserBackend implements Backend {
   }
   async setLanguage() {}
   async popOutTile(_id: string) { return this.getState(); }
+  async setToastIcon() {}
   async dockTile(_id: string) { return this.getState(); }
   async testProxy(): Promise<ProxyTest> {
     return { ok: false, ip: null, country: null, ms: 0, error: "Only the desktop app can test a proxy." };
@@ -277,6 +279,10 @@ class DesktopBackend implements Backend {
   async popOutTile(id: string) {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<Snapshot>("pop_out_tile", { id });
+  }
+  async setToastIcon(id: string, png: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("set_toast_icon", { id, png });
   }
   async dockTile(id: string) {
     const { invoke } = await import("@tauri-apps/api/core");

@@ -23,6 +23,7 @@
     "allow-sync-tiles",
     "allow-add-tile",
     "allow-remove-tile",
+    "allow-set-toast-icon",
     "allow-reorder-tiles",
     "allow-focus-tile",
     "allow-update-tile",

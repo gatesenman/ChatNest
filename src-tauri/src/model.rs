@@ -63,6 +63,9 @@ pub struct Tile {
     pub dom_unread: u32,
     #[serde(default)]
     pub dom_unread_at: i64,
+    /// Notifications that arrived while the tile was not in front; cleared on focus.
+    #[serde(default)]
+    pub notify_unread: u32,
     #[serde(default)]
     pub last_used: i64,
     #[serde(default)]

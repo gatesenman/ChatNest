@@ -5,6 +5,7 @@ fn main() {
             "sync_tiles",
             "add_tile",
             "remove_tile",
+            "set_toast_icon",
             "reorder_tiles",
             "focus_tile",
             "update_tile",

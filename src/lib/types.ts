@@ -17,6 +17,7 @@ export type Tile = {
   titleUnread: number;
   domUnread: number;
   domUnreadAt: number;
+  notifyUnread?: number;
   lastUsed: number;
   sleeping: boolean;
   enabled: boolean;
