@@ -49,8 +49,8 @@ export type CatalogEntry = {
   /** Short descriptor under the card name (e.g. "US space agency" / "美国航天机构"). Falls back to the group label. */
   sub?: string;
   subZh?: string;
-  /** Name source: c curated, o override, w Wikidata, t page title, f domain-stem fallback. */
-  ns?: "c" | "o" | "w" | "t" | "f";
+  /** Name source: c curated, o override, w Wikidata, t page title, s Simple Icons brand title, b brand family (regional sibling), f domain-stem fallback. */
+  ns?: "c" | "o" | "w" | "t" | "s" | "b" | "f";
   custom?: boolean;
   /** Tranco rank of the registrable domain (1 = most visited). Missing or large = unranked. */
   rank?: number;

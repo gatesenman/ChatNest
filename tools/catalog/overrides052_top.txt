@@ -1,0 +1,402 @@
+# host|English name|Chinese name (optional)   — hand-checked names for top-5,000 rows that no automatic source named
+azure.com|Microsoft Azure|微软 Azure
+sharepoint.com|SharePoint|SharePoint
+tandfonline.com|Taylor & Francis Online|Taylor & Francis
+amazonvideo.com|Prime Video|Prime Video
+cnki.net|CNKI|中国知网
+meraki.com|Cisco Meraki|Cisco Meraki
+booth.pm|BOOTH|BOOTH
+w3.org|W3C|万维网联盟
+comcast.net|Xfinity (Comcast)|Comcast
+z-library.sk|Z-Library|Z-Library
+cpta.com.cn|CPTA|中国人事考试网
+runoob.com|RUNOOB|菜鸟教程
+mobygames.com|MobyGames|MobyGames
+mercari.com|Mercari|Mercari 煤炉
+skyhigh.cloud|Skyhigh Security|Skyhigh Security
+dd373.com|DD373|DD373 游戏交易平台
+bscscan.com|BscScan|BscScan
+warcraftlogs.com|Warcraft Logs|Warcraft Logs
+myshopify.com|Shopify Stores|Shopify 店铺
+hltv.org|HLTV|HLTV
+vungle.com|Liftoff Vungle|Vungle
+janitorai.com|JanitorAI|JanitorAI
+cookiedatabase.org|Cookie Database|Cookie Database
+ping0.cc|Ping0 IP Lookup|Ping0 IP 查询
+vjshi.com|VJ师网|VJ师网
+smokingpipes.com|Smokingpipes.com|Smokingpipes
+design006.com|Design006|设计006
+sosad.fun|SOSAD|废文网
+twkan.com|台湾小说网|台湾小说网
+crpt.ru|Chestny ZNAK|Честный знак
+fangsung.com|Fangsung|Fangsung
+ixdzs8.com|爱下电子书|爱下电子书
+webtoonscan.com|Webtoon Scan|Webtoon Scan
+bad.news|Bad News|Bad News
+kuajingmaihuo.com|Temu Seller Center|Temu 卖家中心
+twc.com|Spectrum (TWC)|Spectrum
+dlsjs.com|DLSJS|DLSJS
+iso.org|ISO|国际标准化组织
+ikuuu.top|iKuuu|iKuuu
+wenku8.net|Wenku8|轻小说文库
+jotform.com|Jotform|Jotform
+oneme.ru|OneMe|OneMe
+tekqart.com|Tekqart|Tekqart
+nexone.ph|NexOne|NexOne
+vikacg.com|VikACG|维咔 VikACG
+ajianpingce.com|阿健评测|阿健评测
+mtslash.life|MTSlash|MTSlash
+service-now.com|ServiceNow|ServiceNow
+hku.hk|HKU|香港大学
+amazonalexa.com|Amazon Alexa|亚马逊 Alexa
+magnific.com|Magnific AI|Magnific AI
+eyny.com|伊莉讨论区|伊莉讨论区
+office365.us|Microsoft 365 GCC High|Microsoft 365 政府版
+thenai.org|NAI|NAI
+zj.gov.cn|Zhejiang Government|浙江省人民政府
+webempresa.eu|Webempresa|Webempresa
+lge.com|LG Electronics|LG 电子
+jw.org|JW.org|JW.org
+plos.org|PLOS|PLOS
+cricinfo.com|ESPNcricinfo|ESPNcricinfo
+site.com|Site.com|Site.com
+it.com|IT.com Domains|IT.com
+ico.org.uk|ICO|英国信息专员办公室
+namecheaphosting.com|Namecheap Hosting|Namecheap 主机
+calculator.net|Calculator.net|Calculator.net
+businesswire.com|Business Wire|美国商业资讯
+mangabuff.ru|MangaBuff|MangaBuff
+torob.com|Torob|Torob
+bihar.gov.in|Bihar Government|比哈尔邦政府
+meb.gov.tr|MEB|土耳其国民教育部
+uidai.gov.in|UIDAI (Aadhaar)|印度身份证管理局
+loobygamesonline.com|Looby Games|Looby Games
+nfse.gov.br|NFS-e|巴西电子服务发票
+forebet.com|Forebet|Forebet
+epfindia.gov.in|EPFO|印度雇员公积金组织
+testbook.com|Testbook|Testbook
+inleed.net|Inleed|Inleed
+tabletki.ua|Tabletki.ua|Tabletki.ua
+afip.gob.ar|AFIP|阿根廷联邦税务局
+chordtela.com|Chordtela|Chordtela
+syosetu.org|ハーメルン (Hameln)|Hameln 小说
+afribaba.com|Afribaba|Afribaba
+vietjack.com|VietJack|VietJack
+diretta.it|Diretta.it|Diretta.it
+betpawa.com|betPawa|betPawa
+lk21official.cc|LK21|LK21
+taktube.net|TakTube|TakTube
+darkero.com|Darkero|Darkero
+dto.jp|DTO|DTO
+patria.org.ve|Plataforma Patria|委内瑞拉 Patria 平台
+arabtnt.com|ArabTNT|ArabTNT
+fawanews.sc|FawaNews|FawaNews
+dord.gov.in|DoRD|印度农村发展部
+salonboard.com|SALON BOARD|SALON BOARD
+kinnser.net|WellSky Home Health|WellSky
+kemkes.go.id|Kemenkes RI|印尼卫生部
+site777.jp|Site777|Site777
+betking.com|BetKing|BetKing
+kemensos.go.id|Kemensos RI|印尼社会事务部
+newtoki1.org|Newtoki|Newtoki
+satta-king-fast.com|Satta King Fast|Satta King Fast
+funinexch.com|Funinexchange|Funinexchange
+playinboss.com|PlayinBoss|PlayinBoss
+moviezda.net|Moviezda|Moviezda
+dynamics.com|Microsoft Dynamics 365|Microsoft Dynamics 365
+kontur.ru|SKB Kontur|Контур
+jamanetwork.com|JAMA Network|JAMA Network
+a.co|Amazon Short Links|亚马逊短链接
+fb.watch|Facebook Watch|Facebook Watch
+sciencemag.org|Science|《科学》
+toasttab.com|Toast|Toast
+elegantthemes.com|Elegant Themes|Elegant Themes
+wikihow.com|wikiHow|wikiHow
+technorail.com|Technorail|Technorail
+squareup.com|Square|Square
+pwc.com|PwC|普华永道
+ihg.com|IHG Hotels & Resorts|洲际酒店集团
+nest.com|Google Nest|Google Nest
+xserver.jp|XServer|XServer
+lync.com|Skype for Business|Skype for Business
+bac.com|Bank of America (BAC)|美国银行
+mydramawave.com|DramaWave|DramaWave
+guardian.co.uk|The Guardian UK|卫报
+jimdofree.com|Jimdo|Jimdo
+samsungelectronics.com|Samsung Electronics|三星电子
+wikia.com|Fandom (Wikia)|Fandom
+coe.int|Council of Europe|欧洲委员会
+russianfood.com|RussianFood.com|RussianFood
+tmdb.org|TMDB|TMDB 电影数据库
+nosv.org|NOSV|NOSV
+kemenag.go.id|Kemenag RI|印尼宗教事务部
+freewebnovel.com|FreeWebNovel|FreeWebNovel
+apachefriends.org|XAMPP|XAMPP
+vidazoo.com|Vidazoo|Vidazoo
+anwap.media|AnWap|AnWap
+phantom.app|Phantom Wallet|Phantom 钱包
+schneevonmorgen.com|Schnee von Morgen|Schnee von Morgen
+nontondrama.my|NontonDrama|NontonDrama
+movieswood.cloud|MoviesWood|MoviesWood
+instamatch99.com|InstaMatch99|InstaMatch99
+sportfilm800.com|SportFilm800|SportFilm800
+examinationservices.nic.in|Examination Services (NIC)|印度考试服务
+enlaces.edu.sv|Enlaces El Salvador|萨尔瓦多教育网
+tsc.go.ke|TSC Kenya|肯尼亚教师服务委员会
+spb.ru|SPB.ru|圣彼得堡门户
+npmjs.org|npm|npm
+wshareit.com|SHAREit|茄子快传
+gamespot.com|GameSpot|GameSpot
+kandji.io|Kandji|Kandji
+dot.gov|U.S. DOT|美国交通部
+bizjournals.com|The Business Journals|Business Journals
+venturebeat.com|VentureBeat|VentureBeat
+directnic.com|Directnic|Directnic
+tableau.com|Tableau|Tableau
+mathworks.com|MathWorks|MathWorks
+case-battle.moe|Case-Battle|Case-Battle
+gotowebinar.com|GoTo Webinar|GoTo Webinar
+romarg.com|Romarg|Romarg
+moviesda.ski|Moviesda|Moviesda
+heyzine.com|Heyzine Flipbooks|Heyzine
+twingate.com|Twingate|Twingate
+dol.gov|U.S. Department of Labor|美国劳工部
+e-recht24.de|eRecht24|eRecht24
+heylink.me|HeyLink|HeyLink
+ispot.tv|iSpot.tv|iSpot.tv
+brightcloud.com|BrightCloud|BrightCloud
+spglobal.com|S&P Global|标普全球
+tutu.ru|Tutu.ru|Tutu.ru
+usembassy.gov|U.S. Embassies|美国驻外使馆
+resume.com|Resume.com|Resume.com
+indiana.edu|Indiana University|印第安纳大学
+cian.ru|CIAN|CIAN 房产
+1und1.de|1&1|1&1
+searchengineland.com|Search Engine Land|Search Engine Land
+itau.com.br|Itaú|伊塔乌银行
+capitaloneshopping.com|Capital One Shopping|Capital One Shopping
+callrail.com|CallRail|CallRail
+wordfence.com|Wordfence|Wordfence
+atera.com|Atera|Atera
+themegrill.com|ThemeGrill|ThemeGrill
+vkplay.ru|VK Play|VK Play
+takeaway.com|Takeaway.com|Takeaway.com
+365scores.com|365Scores|365Scores
+histats.com|Histats|Histats
+nrk.no|NRK|挪威广播公司
+grandviewresearch.com|Grand View Research|Grand View Research
+chromium.org|Chromium|Chromium
+bleepingcomputer.com|BleepingComputer|BleepingComputer
+tvtropes.org|TV Tropes|TV Tropes
+ahajournals.org|AHA Journals|美国心脏协会期刊
+blackrussia.online|Black Russia|Black Russia
+ngic.com|NGIC Insurance|NGIC
+thepoizon.ru|Poizon|得物 Poizon
+reclameaqui.com.br|Reclame AQUI|Reclame AQUI
+ktalk.ru|Kontur.Talk|Контур.Толк
+boomplaymusic.com|Boomplay|Boomplay
+oxfordjournals.org|Oxford Journals|牛津期刊
+rosminzdrav.ru|Russian Ministry of Health|俄罗斯卫生部
+cableone.net|Sparklight (Cable One)|Sparklight
+jma.go.jp|JMA|日本气象厅
+hosteurope.de|Host Europe|Host Europe
+jal.co.jp|Japan Airlines|日本航空
+bradesco.com.br|Bradesco|布拉德斯科银行
+sooplive.com|SOOP|SOOP
+marksandspencer.com|Marks & Spencer|玛莎百货
+drive2.ru|DRIVE2|DRIVE2
+worldtimeserver.com|World Time Server|World Time Server
+lululemon.com|lululemon|露露乐蒙
+kadencewp.com|Kadence WP|Kadence WP
+momoshop.com.tw|momo购物网|momo购物网
+biblehub.com|Bible Hub|Bible Hub
+ix.ru|IX.ru|IX.ru
+fanatics.com|Fanatics|Fanatics
+royalsocietypublishing.org|Royal Society Publishing|英国皇家学会出版
+makerworld.com|MakerWorld|MakerWorld
+savvasrealize.com|Savvas Realize|Savvas Realize
+blinkit.com|Blinkit|Blinkit
+blick.ch|Blick|Blick
+netshort.com|NetShort|NetShort
+moma.org|MoMA|纽约现代艺术博物馆
+barchart.com|Barchart|Barchart
+dndbeyond.com|D&D Beyond|D&D Beyond
+csic.es|CSIC|西班牙国家研究委员会
+skool.com|Skool|Skool
+abcp.ru|ABCP|ABCP
+rj.link|RJ Link|RJ Link
+gotoresolve.com|GoTo Resolve|GoTo Resolve
+ebscohost.com|EBSCOhost|EBSCOhost
+atptour.com|ATP Tour|ATP 巡回赛
+free-reels.com|FreeReels|FreeReels
+yolasite.com|Yola|Yola
+hankyung.com|The Korea Economic Daily|韩国经济新闻
+lbl.gov|Berkeley Lab|劳伦斯伯克利国家实验室
+cra.cz|CRA (České Radiokomunikace)|CRA
+serasa.com.br|Serasa|Serasa
+r-project.org|R Project|R 语言
+tektorg.ru|TEK-Torg|ТЭК-Торг
+grass.io|Grass|Grass
+superchatlive.com|SuperChatLive|SuperChatLive
+cyon.ch|cyon|cyon
+tracker.gg|Tracker.gg|Tracker.gg
+paymaya.com|Maya (PayMaya)|Maya
+dexscreener.com|DEX Screener|DEX Screener
+porter.in|Porter|Porter
+pocketfm.com|Pocket FM|Pocket FM
+gencat.cat|Generalitat de Catalunya|加泰罗尼亚自治区政府
+leavenworth-net.com|Leavenworth Net|Leavenworth Net
+rs-online.com|RS Components|RS 欧时
+getpostman.com|Postman|Postman
+playerok.com|Playerok|Playerok
+auto.ru|Auto.ru|Auto.ru
+doaj.org|DOAJ|开放获取期刊目录
+uni-koeln.de|University of Cologne|科隆大学
+insales.ru|InSales|InSales
+azbyka.ru|Azbyka.ru|Азбука веры
+aiscore.com|AiScore|AiScore
+playfamily.ru|Playfamily|Playfamily
+truepeoplesearch.com|TruePeopleSearch|TruePeopleSearch
+taylorfrancis.com|Taylor & Francis eBooks|Taylor & Francis 电子书
+ahagamecenter.com|AHA Game Center|AHA Game Center
+liveworksheets.com|Liveworksheets|Liveworksheets
+apps.chrome|Chrome Apps|Chrome 应用
+microchip.com|Microchip Technology|微芯科技
+webmotors.com.br|Webmotors|Webmotors
+marketscreener.com|MarketScreener|MarketScreener
+pik-service.ru|PIK Comfort|ПИК-Комфорт
+unctad.org|UNCTAD|联合国贸易和发展会议
+klevu.com|Klevu|Klevu
+plaync.com|PlayNC|PlayNC
+flightrising.com|Flight Rising|Flight Rising
+ub.edu|University of Barcelona|巴塞罗那大学
+forexfactory.com|Forex Factory|Forex Factory
+esteri.it|Italian Foreign Ministry|意大利外交部
+euractiv.com|EURACTIV|EURACTIV
+rusprofile.ru|Rusprofile|Rusprofile
+smythstoys.com|Smyths Toys|Smyths Toys
+springeropen.com|SpringerOpen|SpringerOpen
+mobalytics.gg|Mobalytics|Mobalytics
+utk.edu|University of Tennessee|田纳西大学
+jnj.com|Johnson & Johnson|强生
+practo.com|Practo|Practo
+uitm.edu.my|UiTM|玛拉工艺大学
+jorudan.co.jp|Jorudan|乘换案内 Jorudan
+sudinfo.be|Sudinfo|Sudinfo
+sbrf.ru|Sber|俄罗斯联邦储蓄银行
+sofifa.com|SoFIFA|SoFIFA
+zapimoveis.com.br|ZAP Imóveis|ZAP Imóveis
+whatismyipaddress.com|WhatIsMyIPAddress|IP 地址查询
+maven.org|Maven Central|Maven 中央仓库
+laut.fm|laut.fm|laut.fm
+ucm.es|Complutense University of Madrid|马德里康普顿斯大学
+narto-drama.com|Narto Drama|Narto Drama
+esxdos.org|esxDOS|esxDOS
+arubainstanton.com|Aruba Instant On|Aruba Instant On
+rp.pl|Rzeczpospolita|共和国报
+revparts.net|RevParts|RevParts
+minecraftskins.com|Minecraft Skins|Minecraft 皮肤
+cifraclub.com.br|Cifra Club|Cifra Club
+shopmy.us|ShopMy|ShopMy
+meshok.net|Meshok|Meshok
+beforward.jp|BE FORWARD|BE FORWARD
+bundesregierung.de|German Federal Government|德国联邦政府
+stradivarius.com|Stradivarius|Stradivarius
+midasbuy.com|Midasbuy|Midasbuy
+twstalker.com|TwStalker|TwStalker
+freewebs.com|Webs (Freewebs)|Webs
+mohfw.gov.in|Ministry of Health (India)|印度卫生部
+stadtgame.com|StadtGame|StadtGame
+prodoctorov.ru|ProDoctorov|ПроДокторов
+googlemail.com|Gmail (googlemail)|Gmail
+myshopline.com|SHOPLINE|SHOPLINE
+impression.link|Impression Link|Impression Link
+fortnitetracker.com|Fortnite Tracker|Fortnite Tracker
+upv.es|UPV|瓦伦西亚理工大学
+tue.nl|TU Eindhoven|埃因霍温理工大学
+mql5.com|MQL5|MQL5
+bet9ja.com|Bet9ja|Bet9ja
+moneyforward.com|Money Forward|Money Forward
+attheraces.com|At The Races|At The Races
+topuniversities.com|QS Top Universities|QS 世界大学排名
+centrum.cz|Centrum.cz|Centrum.cz
+mofa.go.jp|MOFA Japan|日本外务省
+violity.com|Violity|Violity
+survicate.com|Survicate|Survicate
+skai.gr|SKAI|SKAI
+navi.com|Navi|Navi
+coupert.com|Coupert|Coupert
+intermedia.net|Intermedia|Intermedia
+sched.com|Sched|Sched
+s7.ru|S7 Airlines|S7 航空
+clutch.co|Clutch|Clutch
+cmjornal.pt|Correio da Manhã|Correio da Manhã
+comcast.com|Comcast|康卡斯特
+dlsjs.net|DLSJS|DLSJS
+twitter.com|X (Twitter)|X（推特）
+so.com|360 Search|360搜索
+mioffice.cn|Xiaomi Office|小米办公
+volcengine.com|Volcano Engine|火山引擎
+forms.gle|Google Forms|Google 表单
+jinritemai.com|Douyin Shop|抖店
+qcc.com|Qichacha|企查查
+shopee.cn|Shopee China Sellers|Shopee 中国卖家
+trxs.cc|同人小说网|同人小说网
+qianwen.com|Qwen|千问
+yangkeduo.com|Pinduoduo|拼多多
+codebuddy.cn|CodeBuddy|腾讯云 CodeBuddy
+italent.cn|Beisen iTalent|北森 iTalent
+miguvideo.com|Migu Video|咪咕视频
+cvte.com|CVTE|视源股份
+lingxing.com|Lingxing ERP|领星 ERP
+hichina.com|HiChina|万网
+vivoglobal.com|vivo|vivo
+mofcom.gov.cn|MOFCOM|商务部
+court.gov.cn|Supreme People's Court|最高人民法院
+xbox.com|Xbox|Xbox
+oppo.com|OPPO|OPPO
+about.com|About.com|About.com
+lego.com|LEGO|乐高
+orange.fr|Orange|Orange
+typekit.com|Adobe Fonts|Adobe Fonts
+editorialmanager.com|Editorial Manager|Editorial Manager
+kaspi.kz|Kaspi.kz|Kaspi.kz
+xiaomi.com|Xiaomi|小米
+netease.com|NetEase|网易
+huggingface.co|Hugging Face|Hugging Face
+nic.ru|RU-CENTER|RU-CENTER
+x.ai|xAI|xAI
+51job.com|51job|前程无忧
+cambridge.org|Cambridge University Press|剑桥大学出版社
+springer.com|Springer|施普林格
+blog.google|Google Blog|Google 博客
+googleblog.com|Google Blog|Google 博客
+share.google|Google Share|Google 分享
+house.gov|U.S. House of Representatives|美国众议院
+inc.com|Inc. Magazine|Inc. 杂志
+freefiremobile.com|Free Fire|Free Fire
+casinoplus.com.ph|Casino Plus|Casino Plus
+arionplay.com|ArionPlay|ArionPlay
+bpexch.live|BpExch|BpExch
+cmoa.jp|Comic C'moA|コミックシーモア
+fmkorea.com|FM Korea|에펨코리아
+hlib.cc|HLib|HLib
+ozonru.cn|Ozon China|Ozon 中国
+sxsy45.com|尚香书苑|尚香书苑
+sxsy37.com|尚香书苑|尚香书苑
+sxsy33.com|尚香书苑|尚香书苑
+gamers520.com|Gamers520|Gamers520
+vkontakte.ru|VK|VK
+nintendo.com.hk|Nintendo Hong Kong|任天堂（香港）
+ablesci.com|AbleSci|科研通
+manwaxu.cc|漫蛙漫画|漫蛙漫画
+timeweb.ru|Timeweb|Timeweb
+userapi.com|VK|VK
+91quanji.com|91全集网|91全集网
+aikanmei.com|爱看美|爱看美
+blacktoon423.com|Blacktoon|블랙툰
+tfkc.de|TFKC|TFKC
+wanadoo.fr|Wanadoo (Orange)|Wanadoo
+expediapartnercentral.com|Expedia Partner Central|Expedia 合作伙伴中心
+azcentral.com|azcentral|azcentral
+vhlcentral.com|VHL Central|VHL Central

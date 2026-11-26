@@ -251,12 +251,16 @@ def main() -> int:
     import overrides052 as OV
     import wikidata_names as WN
     wdn = WN.load()
+    import wikidata_search as WS
+    wds = WS.load()  # verified by P856 registrable domain, for hosts the exact P856 match missed
     name_src: Counter = Counter()
 
     def wd_of(h: str) -> dict:
         h = h.removeprefix("www.")
         if wdn.get(h):
             return wdn[h]
+        if wds.get(h):
+            return wds[h]
         if h.split(".", 1)[0] in ("m", "web", "app", "en", "global") and h != bc.apex(h):
             return wdn.get(bc.apex(h)) or {}
         return {}
@@ -279,6 +283,27 @@ def main() -> int:
 
     for e in keep:
         name_row(e)
+
+    # Brand family: a fallback-named regional/mirror domain takes the brand name of its well-named sibling
+    # (amazon.es -> Amazon, later suffixed "ES"; mercadolibre.com.ar -> Mercado Libre).
+    def brand_names(rows: list[dict]) -> dict[str, dict]:
+        fam: dict[str, dict] = {}
+        for e in sorted(rows, key=lambda e: e.get("rank") or 10**7):
+            if e.get("ns") in ("c", "o", "w", "s", "t") and NM.key(e["name"]).startswith(NM.key(NM.stem_of(host_of(e)))):
+                fam.setdefault(NM.key(NM.stem_of(host_of(e))), e)
+        return fam
+
+    def adopt_family(e: dict, fam: dict[str, dict]) -> None:
+        sib = fam.get(NM.key(NM.stem_of(host_of(e))))
+        if e.get("ns") == "f" and sib is not None and sib is not e:
+            e["name"], e["nameZh"], e["ns"] = sib["name"], sib.get("nameZh") or sib["name"], "b"
+            for k in ("sub", "subZh"):
+                if sib.get(k):
+                    e[k] = sib[k]
+
+    family = brand_names(keep)
+    for e in keep:
+        adopt_family(e, family)
 
     # Same-organisation duplicates only. Two rows with one display name merge when they are provably one organisation:
     # same Wikidata item, or the same brand label (google.com / google.co.il, case-battle / casebattle), or a curated row
@@ -347,6 +372,7 @@ def main() -> int:
         for e in batch:
             if e["id"] in blobs and len(keep) < TARGET + 10:
                 name_row(e)
+                adopt_family(e, family)
                 if admit(e, "duplicate-of"):
                     keep.append(e)
 

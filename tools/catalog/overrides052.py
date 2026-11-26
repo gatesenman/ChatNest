@@ -66,3 +66,18 @@ OVERRIDES: dict[str, tuple] = {
     "nature.com": ("Nature", "《自然》", "Scientific journal", "科学期刊"),
     "nature.org": ("The Nature Conservancy", "大自然保护协会", "Conservation nonprofit", "环保公益组织"),
 }
+
+
+def _load_top() -> None:
+    import os
+    path = os.path.join(os.path.dirname(__file__), "overrides052_top.txt")
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        host, en, *rest = line.split("|")
+        zh = rest[0] if rest and rest[0] else en
+        OVERRIDES.setdefault(host, (en, zh))
+
+
+_load_top()

@@ -255,3 +255,14 @@ def classify_wd(host: str, wd_text: str) -> str | None:
         if pat.search(wd_text):
             return g
     return None
+
+
+# 0.5.2: adult hosts that slipped through (seen among bot-challenged pages with no title).
+ADULT = re.compile(ADULT.pattern + r"|missav|18comic|小黄文|黄文|simpcity|haijiao|海角社区|po18|^4hu\.|9p234|^uaa\.com|aabook|jable|"
+                   r"avple|hanime|nhentai|hentai|xvideo|pornhub|onlyfans|fansly|91porn|色情|成人小说|里番|javdb|javbus|sehuatang|"
+                   r"thisav|supjav|spankbang|xhamster|chaturbate|stripchat|bongacams|camsoda|erome|rule34|e-hentai|exhentai", re.I)
+ADULT = re.compile(ADULT.pattern + r"|javrate|av-wiki|myavlive|japaneseasmr|comic18j|jmcomic|55comic|xsijishe|kanliao|heovl|viralkand|"
+                   r"koselarab|^2468c\.|uaa0|sjs66|^mhh1\.|listcrawler|skokka|tryst\.link|spicychat|javsub|haitangsoshu|gamemale|"
+                   r"meslibertines|^5xsq\.|uutupian|bakamh", re.I)
+ADULT = re.compile(ADULT.pattern + r"|سکس|شهوانی|سکسی|女优|麻豆|探花|年龄确认|磁力|avhd|^av\d{2,}|luticlip|kir2kos|aish123|"
+                   r"八叉书库|8xsk|18xsk|bachashuku|laowang|shahvani|madouqu|tanhua|clm10|clg88|xiongmaogb", re.I)

@@ -248,3 +248,24 @@ def user_facing(probe: dict | None) -> bool:
     if _re.match(r"^(domain .*for sale|this domain (is|may be) for sale|parked|welcome to nginx|apache2? .*default page|it works!?)", title, _re.I):
         return False
     return True
+
+
+# 0.5.2: infrastructure / ad-tech / API hosts with no page a person would open, found while naming the top 5,000.
+NON_APP_EXACT |= set("""
+ezviz7.com hicloudcam.com workers.dev pages.dev vkuserphoto.ru dotomi.com elasticbeanstalk.com xboxlive.com 3lift.com
+aboutads.info translate.goog sentinelone.net adjust.com appspot.com ngenix.net unrulymedia.com imgsmail.ru fwmrm.net
+cootlogix.com amemv.com bidmachine.io juicyscore.com liftoff.io firebaseio.com yastatic.net ioam.de enable-javascript.com
+avito.st sitescout.com azurecontainerapps.io connatix.com redd.it redditstatic.com redditmedia.com m.me privacymanager.io sparteo.com
+iponweb.net tribalfusion.com eskimi.com 1drv.com ogury.io mgid.com zenlogic.net adsmoloco.com adobelogin.com yximgs.com
+otm-r.com optimove.net in.net snssdk.com verify.hn dropboxapi.com mediago.io emarsys.net cookieyes.com ksapisrv.com
+adition.com blismedia.com eyeota.net ntppool.org cloudflarestatus.com stspg-customer.com snowflakecomputing.com simperium.com
+betweendigital.com skimresources.com parastorage.com bounceexchange.com hybrid.ai insightexpressai.com consentmanager.net
+senderscore.com entrust.net clinch.co atl-paas.net brandmetrics.com quicksetcloud.com appboy.com hpdaas.com amazonsilk.com
+quago.io emxdgt.com cloudlinks.cn youradchoices.com counterpane.com bluecava.com smartclip.net pixad.com.tr exponea.com
+adikteev.com ampproject.net atomex.net wurflcloud.com sleepycat.com dmac-solutions.net d-net.pro changeip.com myworkday.com
+pythonhosted.org dler.org lenovomm.com sliide.cloud zaloapp.com attn.tv kwai.net amagi.tv scw.cloud one.one webrootcloudav.com
+nvms9000.su hikvision-cctv.su loxonecloud.com your-storageshare.de your-storagebox.de splunkcloud.com forticloud.com
+cloudappsecurity.com siteground.biz namefind.com buydomains.com abovedomains.com brandbucket.com expireddomains.com sedo.com
+attacheatableoverlabor.com samsungapps.com samsungmobile.com shopeemobile.com hihonorcloud.com miwifi.com lgthinq.com
+page.link blacktoon421.com blacktoon425.com userapi.com registrar-servers.com heytapmobi.com rayjump.com inkuai.com azure.net tizen.org cymru.com iana.org pcre.org xmlsoft.org hardened-php.net ijg.org pdflib.com sf.net
+""".split())
