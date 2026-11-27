@@ -48,6 +48,12 @@ export type Backend = {
   inboxClear(): Promise<Snapshot>;
   inboxOpen(id: string): Promise<Snapshot>;
   publishApp(spec: { catalogId: string; name: string; url: string; color: string; icon: string }, png?: string | null): Promise<{ ok: boolean; folder: string; shortcut: string; launcher: string; error?: string | null }>;
+  startOAuth(platform: string, clientId?: string | null, clientSecret?: string | null): Promise<import("./types.ts").OAuthStart>;
+  refreshAccount(id: string): Promise<Snapshot>;
+  revokeAccount(id: string): Promise<Snapshot>;
+  signOutAccount(id: string): Promise<Snapshot>;
+  removeAccount(id: string): Promise<Snapshot>;
+  setOAuthClient(platform: string, clientId: string, clientSecret?: string | null): Promise<void>;
   setAssistant(open: boolean): Promise<Snapshot>;
   setAiKey(key: string): Promise<Snapshot>;
   assistantRun(task: string, tileId?: string | null, context?: string | null): Promise<string>;
@@ -186,6 +192,14 @@ class BrowserBackend implements Backend {
   async inboxClear() { return this.getState(); }
   async inboxOpen() { return this.getState(); }
   async publishApp() { return { ok: false, folder: "", shortcut: "", launcher: "", error: "Not available in the preview." }; }
+  async startOAuth(_platform: string, _clientId?: string | null, _clientSecret?: string | null): Promise<import("./types.ts").OAuthStart> {
+    throw new Error("OAuth is only available in the desktop app.");
+  }
+  async refreshAccount() { return this.getState(); }
+  async revokeAccount() { return this.getState(); }
+  async signOutAccount() { return this.getState(); }
+  async removeAccount() { return this.getState(); }
+  async setOAuthClient() { return; }
   async setAssistant() { return this.getState(); }
   async setAiKey() { return this.getState(); }
   async assistantRun() { return "在浏览器预览里没有 AI 接口。"; }
@@ -323,6 +337,30 @@ class DesktopBackend implements Backend {
   async publishApp(spec: { catalogId: string; name: string; url: string; color: string; icon: string }, png?: string | null) {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<{ ok: boolean; folder: string; shortcut: string; launcher: string; error?: string | null }>("publish_app", { spec, png: png ?? null });
+  }
+  async startOAuth(platform: string, clientId?: string | null, clientSecret?: string | null) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<import("./types.ts").OAuthStart>("oauth_start", { platform, clientId: clientId ?? null, clientSecret: clientSecret ?? null });
+  }
+  async refreshAccount(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("oauth_refresh", { id });
+  }
+  async revokeAccount(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("oauth_revoke", { id });
+  }
+  async signOutAccount(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("account_sign_out", { id });
+  }
+  async removeAccount(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("account_remove", { id });
+  }
+  async setOAuthClient(platform: string, clientId: string, clientSecret?: string | null) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("oauth_set_client", { platform, clientId, clientSecret: clientSecret ?? null });
   }
   async setAssistant(open: boolean) {
     const { invoke } = await import("@tauri-apps/api/core");

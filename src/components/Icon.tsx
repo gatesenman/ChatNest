@@ -16,6 +16,8 @@ export function Icon({
 
 export {
   AppWindow,
+  KeyRound,
+  LogOut,
   Bell,
   Bot,
   CheckCheck,
@@ -35,6 +37,8 @@ export {
   Sparkles,
   Square,
   Trash2,
+  UserRound,
+  Shield,
   WandSparkles,
   X,
 } from "lucide-react";

@@ -106,6 +106,37 @@ export type Model = {
   trialStartedAt: number;
 };
 
+export type AuthAccount = {
+  id: string;
+  tileId?: string | null;
+  catalogId: string;
+  platform: string;
+  protocol: string;
+  name: string;
+  email: string;
+  avatar: string;
+  status: string;
+  hasToken: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ProtocolNote = {
+  id: string;
+  available: boolean;
+  titleEn: string;
+  titleZh: string;
+  detailEn: string;
+  detailZh: string;
+};
+
+export type OAuthStart = {
+  authorizeUrl: string;
+  redirectUri: string;
+  pendingId: string;
+  protocol: string;
+};
+
 export type Snapshot = Model & {
   plan: PlanId;
   trialEndsAt: number;
@@ -123,6 +154,8 @@ export type Snapshot = Model & {
   assistantOpen?: boolean;
   routeNote?: string | null;
   standalone?: boolean;
+  accounts?: AuthAccount[];
+  protocolNotes?: ProtocolNote[];
 };
 
 export type TilePatch = {

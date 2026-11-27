@@ -7,7 +7,7 @@ import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } fr
 import type { AddTileInput, ProxyInput, ProxyTest, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
 
 export type SettingsTab = "general" | "notifications" | "appearance" | "ai" | "plan" | "about";
-export type OverlayName = "catalog" | "settings" | "swap" | "network" | "inbox" | "messages";
+export type OverlayName = "catalog" | "settings" | "swap" | "network" | "inbox" | "messages" | "accounts";
 
 type MenuState = { tileId: string; x: number; y: number };
 
@@ -29,6 +29,7 @@ type Store = {
   openCatalog: () => void;
   openSettings: (tab?: SettingsTab) => void;
   openInbox: () => void;
+  openAccounts: () => void;
   openInboxItem: (item: import("./lib/types.ts").InboxItem) => void;
   inboxMark: (id: string | null, read: boolean) => Promise<void>;
   inboxClear: () => Promise<void>;
@@ -42,6 +43,12 @@ type Store = {
   setAiKey: (key: string) => Promise<void>;
   flash: (message: string) => void;
   closeOverlay: () => void;
+  startOAuth: (platform: string, clientId?: string | null) => Promise<import("./lib/types.ts").OAuthStart>;
+  refreshAccount: (id: string) => Promise<void>;
+  revokeAccount: (id: string) => Promise<void>;
+  signOutAccount: (id: string) => Promise<void>;
+  removeAccount: (id: string) => Promise<void>;
+  openExternal: (url: string) => Promise<void>;
   openMenu: (tileId: string, x: number, y: number) => void;
   closeMenu: () => void;
   focusTile: (id: string) => Promise<void>;
@@ -63,7 +70,6 @@ type Store = {
   restartTile: (id: string) => Promise<void>;
   popOut: (id: string) => Promise<void>;
   dock: (id: string) => Promise<void>;
-  openExternal: (url: string) => Promise<void>;
   tileById: (id: string) => Tile | undefined;
 };
 
@@ -224,6 +230,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       assistant,
       flash: (message: string) => setNotice(message),
+      openAccounts: () => {
+        setMenu(null);
+        setOverlay("accounts");
+      },
       openInbox: () => {
         setMenu(null);
         setOverlay("messages");
@@ -295,6 +305,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSettingsTab(tab);
         setOverlay("settings");
       },
+      startOAuth: async (platform, clientId) => {
+        const started = await backend.startOAuth(platform, clientId);
+        apply(await backend.getState());
+        return started;
+      },
+      refreshAccount: async (id) => { apply(await backend.refreshAccount(id)); },
+      revokeAccount: async (id) => { apply(await backend.revokeAccount(id)); },
+      signOutAccount: async (id) => { apply(await backend.signOutAccount(id)); },
+      removeAccount: async (id) => { apply(await backend.removeAccount(id)); },
+      openExternal: async (url) => { await backend.openExternal(url); },
       closeOverlay: () => {
         setOverlay(null);
         setSwapId(null);
@@ -434,7 +454,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setMenu(null);
       },
       restartTile: async (id) => apply(await backend.restartTile(id)),
-      openExternal: async (url) => backend.openExternal(url),
     };
   }, [assistant, clock, error, lang, menu, networkId, notice, overlay, ready, settingsTab, snap, swapId, t]);
 

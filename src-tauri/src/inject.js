@@ -501,9 +501,63 @@
     if (found != null) send({ kind: "dom", count: found });
   }
 
+  function identityOf() {
+    const marked = document.querySelector("[data-chatnest-identity]");
+    if (marked) {
+      return {
+        name: marked.getAttribute("data-chatnest-name") || firstText(marked, "[data-chatnest-name], span") || "",
+        email: marked.getAttribute("data-chatnest-email") || "",
+        avatar: marked.getAttribute("data-chatnest-avatar") || "",
+        platform: marked.getAttribute("data-chatnest-platform") || "",
+        protocol: marked.getAttribute("data-chatnest-protocol") || "cookie",
+      };
+    }
+    if (host.indexOf("wx.qq.com") !== -1 || host.indexOf("wechat.com") !== -1) {
+      const name = firstText(document, ".header .nickname, .panel .nickname, .nickname");
+      if (name) return { name, email: "", avatar: "", platform: "wechat", protocol: "cookie" };
+    }
+    if (host.indexOf("mail.google.com") !== -1 || host.indexOf("accounts.google.com") !== -1) {
+      const email = (document.querySelector('a[aria-label*="@"]') || {}).getAttribute?.("aria-label") || "";
+      const name = firstText(document, "img[src*='lh3.googleusercontent'] + *, img[alt]");
+      if (email || name) return { name: name || email, email, avatar: "", platform: "google", protocol: "cookie" };
+    }
+    if (host.indexOf("github.com") !== -1) {
+      const login = (document.querySelector('meta[name="user-login"]') || {}).content || firstText(document, ".login, img.avatar");
+      if (login) return { name: login, email: "", avatar: "", platform: "github", protocol: "cookie" };
+    }
+    return null;
+  }
+
+  function samlPresent() {
+    if (/SAMLResponse=/.test(location.search + location.hash)) return true;
+    return !!document.querySelector('input[name="SAMLResponse"], textarea[name="SAMLResponse"]');
+  }
+
+  let lastIdentity = "";
+  function scanIdentity() {
+    const identity = identityOf();
+    const saml = samlPresent();
+    const key = JSON.stringify(identity || {}) + (saml ? "|saml" : "");
+    if (key === lastIdentity) return;
+    lastIdentity = key;
+    if (identity) {
+      send({
+        kind: saml ? "saml" : "identity",
+        name: identity.name,
+        email: identity.email,
+        avatar: identity.avatar,
+        platform: identity.platform,
+        protocol: saml ? "saml-site" : identity.protocol,
+      });
+    } else if (saml) {
+      send({ kind: "saml", name: "", email: "", platform: "", protocol: "saml-site" });
+    }
+  }
+
   function scan() {
     scanItems();
     scanCount();
+    scanIdentity();
   }
 
   // Fit-to-width: tell the host when the document is wider than the pane so it can

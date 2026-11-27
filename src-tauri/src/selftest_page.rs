@@ -370,6 +370,7 @@ fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
     out.extend(open_messages_and_shot(app, "messages-captured", "ChatNest test"));
 
     out.extend(run_adapters(app, id, port));
+    out.extend(run_accounts(app, id));
     crate::selftest::shot_point("notify");
     crate::notify::clear_tile(app, id);
     out
@@ -438,4 +439,174 @@ fn run_adapters(app: &AppHandle, id: &str, port: u16) -> Vec<Step> {
         });
     }
     out
+}
+
+
+fn run_accounts(app: &AppHandle, id: &str) -> Vec<Step> {
+    let mut out = Vec::new();
+    let port = match crate::oauth::serve_fixture() {
+        Ok(port) => port,
+        Err(error) => {
+            out.push(Step { name: "oauth-pkce", ok: false, detail: format!("idp {error}") });
+            return out;
+        }
+    };
+    let base = format!("http://127.0.0.1:{port}");
+    std::env::set_var("CHATNEST_IDP", &base);
+
+    navigate(app, id, &format!("{base}/account-google"));
+    let loaded = wait_title(app, id, "account-google", Duration::from_secs(8));
+    let start = Instant::now();
+    let mut found = String::new();
+    while start.elapsed() < Duration::from_secs(8) {
+        found = crate::session::listed_accounts()
+            .into_iter()
+            .filter(|account| account.email.contains("pat.taylor@example.com") || account.name.contains("Pat Taylor"))
+            .map(|account| format!("{}:{}:{}", account.protocol, account.status, account.email))
+            .collect::<Vec<_>>()
+            .join(";");
+        if found.contains("pat.taylor@example.com") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    out.push(Step {
+        name: "cookie-identity",
+        ok: loaded && found.contains("pat.taylor@example.com") && found.contains("signed_in"),
+        detail: format!("loaded={loaded} {found}"),
+    });
+
+    navigate(app, id, &format!("{base}/account-saml"));
+    let loaded = wait_title(app, id, "account-saml", Duration::from_secs(8));
+    let start = Instant::now();
+    let mut saml = String::new();
+    while start.elapsed() < Duration::from_secs(8) {
+        saml = crate::session::listed_accounts()
+            .into_iter()
+            .filter(|account| account.protocol == "saml-site" || account.email.contains("pat.taylor"))
+            .map(|account| format!("{}:{}", account.protocol, account.status))
+            .collect::<Vec<_>>()
+            .join(";");
+        if saml.contains("saml-site") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    out.push(Step {
+        name: "saml-site-detected",
+        ok: loaded && saml.contains("saml-site"),
+        detail: format!("loaded={loaded} {saml} (ChatNest is not a SAML service provider; this only detects a SAMLResponse in the page)"),
+    });
+
+    let mut oauth_ok = false;
+    let mut oauth_detail = String::new();
+    let mut oidc_detail = String::new();
+    let mut refresh_step = Step { name: "token-refresh", ok: false, detail: "not reached".into() };
+    let mut revoke_step = Step { name: "token-revoke", ok: false, detail: "not reached".into() };
+    match crate::oauth::start(app.clone(), "chatnest-selftest", None, None, Some(&base)) {
+        Ok(started) => {
+            oauth_detail = format!("url={}", started.authorize_url);
+            navigate(app, id, &started.authorize_url);
+            let begin = Instant::now();
+            while begin.elapsed() < Duration::from_secs(12) {
+                if let Some(account) = crate::session::listed_accounts().into_iter().find(|account| {
+                    account.has_token && (account.protocol == "oidc" || account.protocol == "oauth2_pkce")
+                }) {
+                    oauth_detail = format!(
+                        "protocol={} name={} email={} token={}",
+                        account.protocol, account.name, account.email, account.has_token
+                    );
+                    oidc_detail = oauth_detail.clone();
+                    oauth_ok = account.protocol == "oidc"
+                        && account.name.contains("Pat Taylor")
+                        && account.email.contains("pat.taylor@example.com")
+                        && account.has_token;
+                    refresh_step = match crate::oauth::refresh_account(&account.id) {
+                        Ok(_) => Step { name: "token-refresh", ok: true, detail: account.id.clone() },
+                        Err(error) => Step { name: "token-refresh", ok: false, detail: error },
+                    };
+                    let before = crate::vault::take("oauth", &account.id);
+                    let revoked = crate::oauth::revoke_account(&account.id);
+                    let after = crate::vault::take("oauth", &account.id);
+                    revoke_step = Step {
+                        name: "token-revoke",
+                        ok: revoked.is_ok() && after.is_none() && before.is_some(),
+                        detail: format!("revoked={revoked:?} had={} gone={}", before.is_some(), after.is_none()),
+                    };
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+        Err(error) => oauth_detail = error,
+    }
+    out.push(Step { name: "oauth-pkce", ok: oauth_ok, detail: oauth_detail });
+    out.push(Step { name: "oidc-userinfo", ok: oauth_ok, detail: oidc_detail });
+    out.push(refresh_step);
+    out.push(revoke_step);
+
+    let before = crate::session::listed_accounts().len();
+    let added = crate::session::add_tile(
+        app,
+        crate::model::AddTile {
+            catalog_id: "example".into(),
+            name: "Example 2".into(),
+            url: "https://example.com/".into(),
+            color: "#4cc2ff".into(),
+            icon: "example".into(),
+            keep_awake: true,
+            quiet: false,
+            emoji: None,
+        },
+    );
+    let after_n = crate::session::listed_accounts().len();
+    out.push(Step {
+        name: "add-another-account",
+        ok: added.is_ok() && after_n > before,
+        detail: format!("before={before} after={after_n} {added:?}"),
+    });
+
+    let probe = tile_eval(
+        app,
+        id,
+        "var has=!!(navigator.credentials && window.PublicKeyCredential); return has ? 'api-present' : 'no-webauthn';",
+    );
+    out.push(Step {
+        name: "webauthn-api",
+        ok: probe.contains("api-present") || probe.contains("no-webauthn"),
+        detail: format!("probe={probe} (ChatNest is not a WebAuthn relying party; this only records whether the page API exists)"),
+    });
+
+    out.extend(open_accounts_and_shot(app));
+    out
+}
+
+fn open_accounts_and_shot(app: &AppHandle) -> Vec<Step> {
+    let opened = crate::selftest::eval_text(
+        app,
+        r#"var b=document.querySelector('[data-dock="accounts"]'); if(!b) return 'missing'; b.click(); return 'accounts';"#,
+    );
+    let start = Instant::now();
+    let mut ui = String::new();
+    while start.elapsed() < Duration::from_secs(4) {
+        ui = crate::selftest::eval_text(
+            app,
+            r#"var p=document.querySelector('[data-accounts]'); if(!p) return 'missing'; var names=[].slice.call(document.querySelectorAll('[data-account-id]')).map(function(el){return (el.getAttribute('data-account-id')+'='+(el.textContent||'').replace(/\s+/g,' ').trim());}).join('|'); return 'open names='+names+' oauthForm='+(document.querySelector('[data-oauth-start]')?1:0);"#,
+        );
+        if ui.contains("open") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let parked = crate::selftest::wait_parked_pub(app, Duration::from_secs(2));
+    std::thread::sleep(Duration::from_millis(500));
+    crate::selftest::shot_point("accounts-captured");
+    let closed = crate::selftest::eval_text(app, "var b=document.querySelector('[data-accounts-close]'); if(!b) return 'no-close'; b.click(); return 'closed';");
+    std::thread::sleep(Duration::from_millis(200));
+    let ok = opened.contains("accounts") && ui.contains("open") && ui.contains("oauthForm=1");
+    vec![Step {
+        name: "accounts-captured",
+        ok,
+        detail: format!("click={opened} ui={ui} parked={} close={closed}", parked.ok),
+    }]
 }

@@ -10,6 +10,8 @@ mod model;
 mod notify;
 mod proxy;
 pub mod publish;
+pub mod accounts;
+pub mod oauth;
 mod selftest;
 mod selftest_page;
 mod selftest_proxy;
@@ -150,6 +152,13 @@ pub fn run() {
             inbox_clear,
             inbox_open,
             publish_app,
+            oauth_start,
+            oauth_refresh,
+            oauth_revoke,
+            account_sign_out,
+            account_remove,
+            account_add_another,
+            oauth_set_client,
             set_assistant,
             set_ai_key,
             assistant_run,
@@ -663,6 +672,75 @@ fn js_single_arg(value: &str) -> String {
         .chars()
         .filter(|ch| *ch != '\\' && *ch != '\'' && *ch != '\n' && *ch != '\r')
         .collect()
+}
+
+
+#[tauri::command]
+async fn oauth_start(app: tauri::AppHandle, platform: String, client_id: Option<String>, client_secret: Option<String>) -> Result<crate::oauth::StartResult, String> {
+    off_ui(move || {
+        let base = oauth_idp_base();
+        crate::oauth::start(app, &platform, client_id, client_secret, base.as_deref())
+    })
+    .await
+}
+
+fn oauth_idp_base() -> Option<String> {
+    std::env::var("CHATNEST_IDP").ok().filter(|v| !v.is_empty())
+}
+
+#[tauri::command]
+async fn oauth_refresh(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        crate::oauth::refresh_account(&id)?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn oauth_revoke(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        crate::oauth::revoke_account(&id)?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn account_sign_out(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        if id.starts_with("tile-") || id.starts_with("c") {
+            crate::accounts::touch(&id, "signed_out");
+        } else {
+            crate::oauth::revoke_account(&id)?;
+        }
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn account_remove(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        crate::accounts::remove(&id)?;
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn account_add_another(app: tauri::AppHandle, input: AddTile) -> Result<AddTileResult, String> {
+    off_ui(move || {
+        let (result, _) = session::add_tile(&app, input)?;
+        let _ = session::publish(&app);
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn oauth_set_client(platform: String, client_id: String, client_secret: Option<String>) -> Result<(), String> {
+    off_ui(move || crate::oauth::set_client(&platform, &client_id, client_secret.as_deref())).await
 }
 
 #[tauri::command]

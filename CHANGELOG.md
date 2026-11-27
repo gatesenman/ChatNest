@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-11-27
+
+Unified account and authorization manager, with the authorization protocols that actually work in this Tauri 2 + WebView2 shell hooked for real.
+
+- **Accounts page.** A first-class 账号与授权 pane (dock button, not only a settings line) lists every authorized account across apps: platform, protocol, sign-in status, and name / email / avatar when those can be read. Actions: open the app window, add another account of the same app (a fresh isolated WebView2 profile), sign out, revoke a token, or remove the row.
+- **OAuth 2.0 Authorization Code + PKCE.** The shell binds a loopback listener on `127.0.0.1`, uses PKCE S256, exchanges the code, refreshes, and revokes. Access and refresh tokens go to Windows Credential Manager (the same vault already used for proxy passwords and the AI key), never into `state.json`. Google, Microsoft, GitHub and Slack authorization / token / revoke / UserInfo endpoints are built in. ChatNest does not ship client IDs or secrets for those platforms; you can paste a client ID from your own developer console (optional, also stored in Credential Manager). The 20,010 catalog sites are not each given a custom OAuth app.
+- **OpenID Connect.** When a provider is marked OIDC, the authorize request includes the `openid` scope and a nonce, and the name and email are taken from the UserInfo endpoint (ID token display claims are a fallback only; there is no JWKS verification in this version).
+- **Cookie-profile accounts.** Every tile’s isolated WebView2 profile is a real account and appears in the same list. In-page identity adapters (fixture `data-chatnest-identity`, plus conservative WeChat / Gmail / GitHub host detectors) fill in the signed-in name when the page exposes it.
+- **SAML and WebAuthn are not ChatNest-level protocols.** ChatNest is not a SAML service provider and not a WebAuthn relying party. If a `SAMLResponse` is visible in the page or URL, the account is labelled as a site-handled SAML session — detection, not a SAML integration. Sites may still use WebAuthn inside WebView2 when the OS and runtime allow it; ChatNest does not emulate an authenticator. The protocol notes on the Accounts page mark these two as unavailable, with no green “connected” badge.
+- **Selftest.** A local fixture OpenID Provider (used only by `--selftest`) proves the PKCE loopback, UserInfo name, refresh and revoke. Throwaway identity and SAML pages prove cookie-identity detection and SAMLResponse labelling. Live Shopee / WeChat / Gmail tiles are not used as fixtures.
+
+
 ## 0.7.1 — 2026-11-27
 
 - Message unread counts are compact pills again. They no longer inherit the catalog card `.count { width: 100% }` rule that stretched them into full-width orange bars. Category counts in the Add App sidebar (`.chip-n`) are unchanged, and the “already added” line on catalog cards still uses the wide `.count` style.

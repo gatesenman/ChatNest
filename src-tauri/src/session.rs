@@ -62,6 +62,16 @@ struct Report {
     nid: Option<String>,
     #[serde(default)]
     items: Option<Vec<InpageItem>>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    avatar: Option<String>,
+    #[serde(default)]
+    platform: Option<String>,
+    #[serde(default)]
+    protocol: Option<String>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -315,6 +325,8 @@ fn snapshot_of(session: &Session) -> Snapshot {
         assistant_open: session.assistant_open,
         route_note: session.model.active_id.as_ref().and_then(|id| session.route_notes.get(id).cloned()),
         standalone: crate::publish::requested(),
+        accounts: crate::accounts::list(&session.model.tiles, &session.model.accounts),
+        protocol_notes: crate::accounts::protocol_notes(),
     }
 }
 
@@ -1034,6 +1046,24 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
             }
             ReportEffect::None
         }
+        "identity" | "saml" => {
+            let tile_id = report.id.clone();
+            let platform = report.platform.unwrap_or_default();
+            let name = report.name.unwrap_or_default();
+            let email = report.email.unwrap_or_default();
+            let avatar = report.avatar.unwrap_or_default();
+            let protocol = if report.kind == "saml" {
+                "saml-site".to_string()
+            } else {
+                let proto = report.protocol.unwrap_or_default();
+                if proto.is_empty() { "cookie".into() } else { proto }
+            };
+            drop(session);
+            if crate::accounts::upsert_identity(&tile_id, &platform, &name, &email, &avatar, &protocol) {
+                let _ = crate::session::publish(app);
+            }
+            ReportEffect::None
+        }
         "hotkey" => {
             let key = report.key.unwrap_or_default();
             let id = report.id.clone();
@@ -1406,4 +1436,110 @@ pub fn tile_proxy(id: &str) -> Option<crate::model::TileProxy> {
 
 pub fn tile_error(id: &str) -> Option<String> {
     lock().model.tiles.iter().find(|tile| tile.id == id).and_then(|tile| tile.last_error.clone())
+}
+
+
+pub fn upsert_account(account: crate::model::AuthAccount) {
+    let mut session = lock();
+    if let Some(existing) = session.model.accounts.iter_mut().find(|item| item.id == account.id) {
+        *existing = account;
+    } else {
+        session.model.accounts.insert(0, account);
+    }
+    session.dirty = true;
+}
+
+pub fn touch_account(id: &str, status: &str) {
+    let mut session = lock();
+    if let Some(existing) = session.model.accounts.iter_mut().find(|item| item.id == id) {
+        existing.status = status.to_string();
+        existing.has_token = status == "signed_in" && existing.has_token;
+        if status != "signed_in" {
+            existing.has_token = crate::vault::take("oauth", id).is_some();
+        }
+        existing.updated_at = now_ms();
+        session.dirty = true;
+    }
+}
+
+pub fn remove_account(id: &str) {
+    let mut session = lock();
+    let before = session.model.accounts.len();
+    session.model.accounts.retain(|item| item.id != id);
+    if session.model.accounts.len() != before {
+        session.dirty = true;
+    }
+}
+
+pub fn upsert_cookie_identity(tile_id: &str, platform: &str, name: &str, email: &str, avatar: &str, protocol: &str) -> bool {
+    let mut session = lock();
+    let catalog_id = session
+        .model
+        .tiles
+        .iter()
+        .find(|tile| tile.id == tile_id)
+        .map(|tile| tile.catalog_id.clone())
+        .unwrap_or_default();
+    let now = now_ms();
+    if let Some(existing) = session
+        .model
+        .accounts
+        .iter_mut()
+        .find(|item| item.tile_id.as_deref() == Some(tile_id))
+    {
+        let mut changed = false;
+        if !platform.is_empty() && existing.platform != platform {
+            existing.platform = platform.to_string();
+            changed = true;
+        }
+        if !name.is_empty() && existing.name != name {
+            existing.name = name.to_string();
+            changed = true;
+        }
+        if !email.is_empty() && existing.email != email {
+            existing.email = email.to_string();
+            changed = true;
+        }
+        if !avatar.is_empty() && existing.avatar != avatar {
+            existing.avatar = avatar.to_string();
+            changed = true;
+        }
+        if !protocol.is_empty() && existing.protocol != protocol {
+            existing.protocol = protocol.to_string();
+            changed = true;
+        }
+        if existing.status != "signed_in" {
+            existing.status = "signed_in".into();
+            changed = true;
+        }
+        if changed {
+            existing.updated_at = now;
+            session.dirty = true;
+        }
+        return changed;
+    }
+    session.model.accounts.insert(
+        0,
+        crate::model::AuthAccount {
+            id: format!("c{tile_id}"),
+            tile_id: Some(tile_id.to_string()),
+            catalog_id,
+            platform: if platform.is_empty() { "web".into() } else { platform.to_string() },
+            protocol: if protocol.is_empty() { "cookie".into() } else { protocol.to_string() },
+            name: name.to_string(),
+            email: email.to_string(),
+            avatar: avatar.to_string(),
+            status: "signed_in".into(),
+            has_token: false,
+            created_at: now,
+            updated_at: now,
+        },
+    );
+    session.dirty = true;
+    true
+}
+
+pub fn listed_accounts() -> Vec<crate::model::AuthAccount> {
+    let session = lock();
+    crate::accounts::list(&session.model.tiles, &session.model.accounts)
 }

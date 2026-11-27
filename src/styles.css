@@ -769,3 +769,15 @@ button, .card, .chips button, .tile, .dock-btn { touch-action: manipulation; -we
   .catalog-panes { grid-template-columns: 1fr; }
   .catalog-nav { border-right: 0; border-bottom: 1px solid var(--sb-edge); max-height: 36%; }
 }
+
+/* 0.8.0: unified accounts and authorization page. */
+.accounts-detail .account-card { padding: 8px 8px 16px; display: flex; flex-direction: column; gap: 8px; }
+.account-name { margin: 0; font-size: 16px; font-weight: 650; }
+.account-oauth, .account-notes { margin: 18px 8px 8px; display: flex; flex-direction: column; gap: 8px; }
+.account-oauth h3, .account-notes h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.account-oauth label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.account-oauth input, .account-oauth select { border: 1px solid var(--sb-edge); background: var(--pane); color: inherit; border-radius: 8px; padding: 8px 10px; }
+.protocol-note { padding: 10px 0; border-top: 1px solid var(--sb-edge); }
+.protocol-note p { margin: 0 0 6px; }
+.protocol-flag { margin-left: 8px; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--sb-edge); color: var(--muted); }
+.protocol-flag.on { border-color: color-mix(in srgb, var(--sb-accent) 50%, transparent); color: var(--text); }

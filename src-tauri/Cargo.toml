@@ -1,6 +1,6 @@
 [package]
 name = "chatnest"
-version = "0.7.1"
+version = "0.8.0"
 description = "One window for the web apps you already use."
 authors = ["ChatNest"]
 edition = "2021"
@@ -36,6 +36,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", 
 rustls-pki-types = "1"
 webpki-roots = "1"
 base64 = "0.22"
+sha2 = "0.11"
+getrandom = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

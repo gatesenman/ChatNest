@@ -249,6 +249,45 @@ pub struct InboxItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AuthAccount {
+    pub id: String,
+    #[serde(default)]
+    pub tile_id: Option<String>,
+    #[serde(default)]
+    pub catalog_id: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub protocol: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub avatar: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub has_token: bool,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProtocolNote {
+    pub id: String,
+    pub available: bool,
+    pub title_en: String,
+    pub title_zh: String,
+    pub detail_en: String,
+    pub detail_zh: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct License {
     #[serde(default)]
     pub pro: bool,
@@ -279,6 +318,8 @@ pub struct Model {
     pub trial_started_at: i64,
     #[serde(default)]
     pub inbox: Vec<InboxItem>,
+    #[serde(default)]
+    pub accounts: Vec<AuthAccount>,
 }
 
 fn default_theme() -> String {
@@ -295,6 +336,7 @@ impl Model {
             license: License::default(),
             trial_started_at: now,
             inbox: Vec::new(),
+            accounts: Vec::new(),
         }
     }
 }
@@ -330,6 +372,10 @@ pub struct Snapshot {
     pub route_note: Option<String>,
     #[serde(default)]
     pub standalone: bool,
+    #[serde(default)]
+    pub accounts: Vec<AuthAccount>,
+    #[serde(default)]
+    pub protocol_notes: Vec<ProtocolNote>,
 }
 
 #[derive(Debug, Deserialize)]

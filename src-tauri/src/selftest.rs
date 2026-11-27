@@ -135,6 +135,7 @@ fn execute(app: &AppHandle) -> i32 {
     steps.push(Step { name: "switch-second", ok: shown.is_ok() && fill.ok, detail: format!("{} {}", shown.err().unwrap_or_default(), fill.detail) });
 
     steps.extend(exercise_messages_empty(app));
+    steps.extend(exercise_accounts_empty(app));
 
     // Pane fill after programmatic resizes, maximize and restore (the 0.2.x blank strips).
     for step in exercise_resize(app) {
@@ -1176,4 +1177,43 @@ pub(crate) fn pane_fill(app: &AppHandle) -> Fill {
         return Fill { ok, detail: format!("satellite tile={got:?} want={want:?}") };
     }
     Fill { ok: false, detail: format!("tile=none {label}") }
+}
+
+
+fn exercise_accounts_empty(app: &AppHandle) -> Vec<Step> {
+    let opened = eval_text(
+        app,
+        r#"var b=document.querySelector('[data-dock="accounts"]'); if(!b) return 'missing'; b.click(); return 'accounts';"#,
+    );
+    let start = Instant::now();
+    let mut ui = String::new();
+    while start.elapsed() < Duration::from_secs(4) {
+        ui = eval_text(
+            app,
+            r#"var p=document.querySelector('[data-accounts]'); if(!p) return 'missing'; var oauth=document.querySelector('[data-protocol="oauth2"]'); var oidc=document.querySelector('[data-protocol="oidc"]'); var cookie=document.querySelector('[data-protocol="cookie"]'); var saml=document.querySelector('[data-protocol="saml"]'); var webauthn=document.querySelector('[data-protocol="webauthn"]'); return 'open notes='+document.querySelectorAll('[data-protocol]').length+' oauth='+(oauth&&oauth.getAttribute('data-available')||'')+' oidc='+(oidc&&oidc.getAttribute('data-available')||'')+' cookie='+(cookie&&cookie.getAttribute('data-available')||'')+' saml='+(saml&&saml.getAttribute('data-available')||'')+' webauthn='+(webauthn&&webauthn.getAttribute('data-available')||'');"#,
+        );
+        if ui.contains("open") && ui.contains("oauth=true") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let parked = wait_parked(app, Duration::from_secs(2));
+    shot_point("accounts-empty");
+    let closed = eval_text(app, "var b=document.querySelector('[data-accounts-close]'); if(!b) return 'no-close'; b.click(); return 'closed';");
+    std::thread::sleep(Duration::from_millis(250));
+    let shown = wait_fill(app, Duration::from_secs(2));
+    let ok = opened.contains("accounts")
+        && ui.contains("open")
+        && ui.contains("oauth=true")
+        && ui.contains("oidc=true")
+        && ui.contains("cookie=true")
+        && ui.contains("saml=false")
+        && ui.contains("webauthn=false")
+        && parked.ok
+        && shown.ok;
+    vec![Step {
+        name: "accounts-empty",
+        ok,
+        detail: format!("click={opened} ui={ui} parked={} close={closed} shown={}", parked.ok, shown.ok),
+    }]
 }
