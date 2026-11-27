@@ -134,6 +134,8 @@ fn execute(app: &AppHandle) -> i32 {
     let fill = wait_fill(app, Duration::from_secs(3));
     steps.push(Step { name: "switch-second", ok: shown.is_ok() && fill.ok, detail: format!("{} {}", shown.err().unwrap_or_default(), fill.detail) });
 
+    steps.extend(exercise_messages_empty(app));
+
     // Pane fill after programmatic resizes, maximize and restore (the 0.2.x blank strips).
     for step in exercise_resize(app) {
         steps.push(step);
@@ -146,6 +148,8 @@ fn execute(app: &AppHandle) -> i32 {
         "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'catalog';",
     ));
     steps.push(catalog_size(app));
+    steps.push(catalog_panes(app));
+    steps.push(exercise_publish());
     steps.extend(catalog_icon_audit(app));
     steps.extend(appearance_paper(app));
     steps.push(exercise_overlay(
@@ -462,6 +466,52 @@ fn appearance_paper(app: &AppHandle) -> Vec<Step> {
     out
 }
 
+fn catalog_panes(app: &AppHandle) -> Step {
+    let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(400));
+    let ui = eval_text(
+        app,
+        r#"var p=document.querySelector('[data-catalog-panes]'); var nav=document.querySelector('.catalog-nav [data-group="all"]'); var apps=document.querySelector('.catalog-apps .grid.virt'); var title=document.querySelector('#catalog-title'); var groups=document.querySelectorAll('.catalog-nav [data-group]').length; var hasLead=!!document.querySelector('.catalog header p'); return 'panes='+(p?1:0)+' nav='+(nav?1:0)+' grid='+(apps?1:0)+' groups='+groups+' title='+(title?title.textContent.trim():'')+' leadP='+hasLead;"#,
+    );
+    shot_point("catalog-panes");
+    Step {
+        name: "catalog-panes",
+        ok: opened.contains("ok") && ui.contains("panes=1") && ui.contains("nav=1") && ui.contains("grid=1") && ui.contains("leadP=false") && ui.contains("groups=") && !ui.contains("groups=0"),
+        detail: format!("click={opened} {ui}"),
+    }
+}
+
+fn exercise_publish() -> Step {
+    let spec = crate::publish::PublishSpec {
+        catalog_id: "example".into(),
+        name: "ChatNest Example".into(),
+        url: "https://example.com/".into(),
+        color: "#4cc2ff".into(),
+        icon: "example".into(),
+    };
+    match crate::publish::publish(spec, None) {
+        Ok(result) => {
+            let launcher = std::path::PathBuf::from(&result.launcher);
+            let shortcut = std::path::PathBuf::from(&result.shortcut);
+            let ok = result.ok && (launcher.exists() || shortcut.exists());
+            Step {
+                name: "publish-app",
+                ok,
+                detail: format!(
+                    "folder={} shortcut={} launcher={} launcherExists={} shortcutExists={} err={:?}",
+                    result.folder,
+                    result.shortcut,
+                    result.launcher,
+                    launcher.exists(),
+                    shortcut.exists(),
+                    result.error
+                ),
+            }
+        }
+        Err(error) => Step { name: "publish-app", ok: false, detail: error },
+    }
+}
+
 fn catalog_size(app: &AppHandle) -> Step {
     let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
@@ -564,7 +614,7 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
     let mut name_details = Vec::new();
     let mut names_ok = true;
     for group in ["all", "messages", "mail", "work", "ai", "selling", "shopping", "video", "gov", "bank", "news", "education", "business", "other"] {
-        let clicked = eval_text(app, &format!("var b=document.querySelector('.chips [data-group=\"{group}\"]'); if(!b) return 'missing'; b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';"));
+        let clicked = eval_text(app, &format!("var b=document.querySelector('[data-group=\"{group}\"]'); if(!b) return 'missing'; b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';"));
         std::thread::sleep(Duration::from_millis(1100));
         let counts = visible_icon_counts(app);
         if group == "all" {
@@ -591,7 +641,7 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         ok: names_ok,
         detail: name_details.join(" "),
     });
-    let first_ids = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); return 'ok';");
+    let first_ids = eval_text(app, "var b=document.querySelector('[data-group=\"all\"]'); if(b) b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(600));
     let lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,14).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
     let china_lead = ["wechat", "taobao", "douyin", "alipay"].iter().all(|id| lead.split(',').any(|x| x == *id));
@@ -602,11 +652,11 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         detail: format!("{first_ids} lead=[{lead}] china-lead={china_lead} google-in-lead={google_lead} {}", details.join(" ")),
     });
     let both_short = lead.contains("douyin") && lead.contains("tiktok");
-    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"video\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    let _ = eval_text(app, "var b=document.querySelector('[data-group=\"video\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
     std::thread::sleep(Duration::from_millis(800));
     let video_lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,18).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
     shot_point("catalog-video");
-    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"shopping\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    let _ = eval_text(app, "var b=document.querySelector('[data-group=\"shopping\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
     std::thread::sleep(Duration::from_millis(800));
     let shop_lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,18).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
     shot_point("catalog-shopping");
@@ -617,7 +667,7 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
     });
     // 3) first-screen quality: no letter tiles; sampled canvas variance is not a flat/blank mark;
     //    high-priority brands (YouTube, Amazon, 京东, Azure, OneDrive, Wikipedia) show real images.
-    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    let _ = eval_text(app, "var b=document.querySelector('[data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
     std::thread::sleep(Duration::from_millis(800));
     let quality = eval_text(app, "function var32(img){ var c=document.createElement('canvas'); c.width=32; c.height=32; var g=c.getContext('2d'); g.drawImage(img,0,0,32,32); var d=g.getImageData(0,0,32,32).data; var n=0,s=0,vals=[]; for(var i=0;i<d.length;i+=4){ if(d[i+3]<40) continue; var y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; vals.push(y); s+=y; n++; } if(n<8) return 0; var m=s/n,v=0; for(var k=0;k<vals.length;k++){ var z=vals[k]-m; v+=z*z; } return v/n; } var cards=[].slice.call(document.querySelectorAll('[data-catalog-id]')).filter(function(c){return c.getAttribute('data-catalog-id')!=='custom';}); var sharp=[], letters=0; cards.slice(0,28).forEach(function(c){ var img=c.querySelector('img.brand-icon'); if(!img || !img.complete || img.naturalWidth===0){ letters++; return; } try{ sharp.push(var32(img)); }catch(e){ letters++; } }); sharp.sort(function(a,b){return a-b;}); var median=sharp.length?sharp[Math.floor(sharp.length/2)]:0; var weak=sharp.filter(function(v){return v<30;}).length; return 'n='+Math.min(28,cards.length)+' letters='+letters+' sharpN='+sharp.length+' median='+median.toFixed(1)+' min='+(sharp[0]||0).toFixed(1)+' weak='+weak;");
     shot_point("catalog-icon-quality");
@@ -656,7 +706,7 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
     });
 
     // 4) dark monochrome logo contrast (WordPress: a black mark flagged tone=dark at pack build), valid in every theme because the chip colour is fixed.
-    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} return 'ok';");
+    let _ = eval_text(app, "var b=document.querySelector('[data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
     let typed = eval_text(app, "var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'WordPress'); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok';");
     std::thread::sleep(Duration::from_millis(1100));
@@ -711,7 +761,31 @@ pub(crate) fn fail(name: &'static str, detail: &str) -> Step {
     Step { name, ok: false, detail: detail.into() }
 }
 
+fn exercise_messages_empty(app: &AppHandle) -> Vec<Step> {
+    let opened = eval_text(
+        app,
+        r#"var b=document.querySelector('[data-dock="messages"]'); if(!b) return 'missing'; b.click(); return 'messages';"#,
+    );
+    let start = Instant::now();
+    let mut ui = String::new();
+    while start.elapsed() < Duration::from_secs(4) {
+        ui = eval_text(app, "var p=document.querySelector('[data-messages]'); if(!p) return 'missing'; return 'open empty='+(p.getAttribute('data-messages-empty')||'')+' cols='+document.querySelectorAll('.messages-col').length;");
+        if ui.contains("open") && ui.contains("empty=1") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let parked = wait_parked(app, Duration::from_secs(2));
+    shot_point("messages-empty");
+    let closed = eval_text(app, "var b=document.querySelector('[data-messages-close]'); if(!b) return 'no-close'; b.click(); return 'closed';");
+    std::thread::sleep(Duration::from_millis(250));
+    let shown = wait_fill(app, Duration::from_secs(2));
+    let ok = opened.contains("messages") && ui.contains("open") && ui.contains("empty=1") && parked.ok && shown.ok;
+    vec![Step { name: "messages-empty", ok, detail: format!("click={opened} ui={ui} parked={} close={closed} shown={}", parked.ok, shown.ok) }]
+}
+
 fn exercise_overlay(app: &AppHandle, name: &'static str, open_js: &str) -> Step {
+
     let opened = eval_text(app, open_js);
     let ui = wait_ui(app, "open", Duration::from_secs(2));
     let parked = wait_parked(app, Duration::from_secs(2));
@@ -987,6 +1061,10 @@ fn float_fill(app: &AppHandle, id: &str) -> Fill {
 fn float_fill(app: &AppHandle, id: &str) -> Fill {
     let open = crate::tiles::is_float_open(app, id);
     Fill { ok: open, detail: format!("open={open}") }
+}
+
+pub(crate) fn wait_parked_pub(app: &AppHandle, limit: Duration) -> Fill {
+    wait_parked(app, limit)
 }
 
 fn wait_parked(app: &AppHandle, limit: Duration) -> Fill {

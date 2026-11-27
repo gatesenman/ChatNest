@@ -68,6 +68,10 @@ export type InboxItem = {
   at: number;
   read: boolean;
   source: string;
+  /** Deep link or same-origin path, when the adapter or notification provided one. */
+  link?: string;
+  /** Thread or conversation id for in-page click-through. */
+  thread?: string;
 };
 
 export type Settings = {
@@ -118,6 +122,7 @@ export type Snapshot = Model & {
   aiHasKey?: boolean;
   assistantOpen?: boolean;
   routeNote?: string | null;
+  standalone?: boolean;
 };
 
 export type TilePatch = {

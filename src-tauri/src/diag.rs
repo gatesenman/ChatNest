@@ -9,10 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static GATE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-pub fn data_root() -> PathBuf {
-    if let Ok(path) = std::env::var("CHATNEST_DATA") {
-        return PathBuf::from(path);
-    }
+pub fn main_data_root() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
         return PathBuf::from(appdata).join("app.chatnest.desktop");
     }
@@ -20,6 +17,13 @@ pub fn data_root() -> PathBuf {
         return PathBuf::from(home).join(".local/share/app.chatnest.desktop");
     }
     std::env::temp_dir().join("chatnest")
+}
+
+pub fn data_root() -> PathBuf {
+    if let Ok(path) = std::env::var("CHATNEST_DATA") {
+        return PathBuf::from(path);
+    }
+    main_data_root()
 }
 
 pub fn init() {

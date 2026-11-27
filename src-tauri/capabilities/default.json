@@ -49,6 +49,8 @@
     "allow-retry-tile",
     "allow-inbox-mark",
     "allow-inbox-clear",
+    "allow-inbox-open",
+    "allow-publish-app",
     "allow-set-assistant",
     "allow-set-ai-key",
     "allow-assistant-run",

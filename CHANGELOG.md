@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — 2026-11-27
+
+Real message capture and a first-class three-column Messages page, plus catalog layout and standalone desktop apps.
+
+- **Messages page.** The bell opens a full-pane page with three columns: app type, account, and the captured messages for that account. Clicking a message focuses its tile and, when the adapter provides a link or thread, opens that thread in the page. Toasts, the tray badge and the taskbar overlay still use the same event stream. The old overlay inbox is replaced by this page.
+- **Protocols.** Page `Notification` and service-worker `showNotification` are stored for real (the existing WebView2 `NotificationReceived` hook plus a reporting shim; the host dedupes). `ServiceWorkerRegistration.showNotification` now calls through to the original API so a native click can still reach `notificationclick`. Web Push (`PushManager.subscribe`) remains unavailable in WebView2 — Microsoft documents this, and the selftest records the actual subscribe error instead of faking a delivery.
+- **In-app adapters.** WeChat, WhatsApp, Telegram, Gmail, Outlook, Messenger, Instagram, Facebook, X, QQ, 钉钉, 飞书 and 微博 have DOM adapters that read visible unread conversations. Every other site uses a generic adapter (Notifications API, title/badge unread, and `[data-chatnest-inbox]` rows). Selftest fixtures fire real notifications or render real DOM; nothing is pre-seeded into the inbox.
+- **Add App layout.** Categories are a left-hand list with counts; the virtualized card grid is the right-hand pane. Search and 任意网站 remain. The two-line ranking description under the title is removed.
+- **Publish as a desktop app.** A catalog card or a tile menu can publish that app as a standalone Windows app: a `.lnk` shortcut, a `.cmd` launcher, its brand icon, its own window (no catalog sidebar), and an isolated profile under `%APPDATA%\\app.chatnest.desktop\\standalone\\`. Launch with `chatnest.exe --standalone <id>`. Shortcuts land in `GrokBot-Apps\\ChatNest\\published\\` when that folder exists.
+
+After the 0.7.0 installer was cut, the tree also awaits the Web Push probe in selftest and stops message unread pills inheriting the catalog `.count { width: 100% }` rule. Those two fixes are not in the installed 0.7.0 binary.
+
 ## 0.6.2 — 2026-11-27
 
 Re-audit of the 0.6.1 pack. Every catalog id still has a packed, decodable icon (20,010 / 20,010), and first screens have no letter placeholders. A tighter check found 9 sites shipping a blank white square (including VOA, Radio Free Europe/Radio Liberty, Radio Farda and Radio Svoboda) even though a pack entry existed. Those official marks are now taken from each site’s own web-app icons or favicon. Çiçeksepeti, 37games and Mondosanità were also blank and are replaced. SwiftKey no longer uses the Windows logo (official swoosh from a public-domain Wikimedia file). PlayFab still has the Windows logo, and Rajasthan still has the Angular favicon (no redistributable official emblem). A few long-tail sites (youronlinechoices, antpeak, viadata, jobs2web) remain blank because no official icon was available.

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATALOG_META, GROUPS, cardSubtitle, displayHint, displayName, loadCatalog, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
+import { GROUPS, cardSubtitle, displayHint, displayName, loadCatalog, matches, type CatalogEntry, type CatalogGroup } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import { needsRing } from "../lib/logic.ts";
 import { useStore } from "../state.tsx";
 import { iconSource } from "../lib/brands.ts";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
-import { Icon, X } from "./Icon.tsx";
+import { Icon, AppWindow, X } from "./Icon.tsx";
 import { CATALOG_CARD_HEIGHT, catalogColumns } from "../lib/catalog-layout.ts";
 import { capFamilies, orderForAll } from "../lib/catalog-order.ts";
 
@@ -22,13 +22,11 @@ export function Catalog() {
   const [url, setUrl] = useState("https://");
   const [color, setColor] = useState("#5c574e");
   const [list, setList] = useState<CatalogEntry[] | null>(null);
-  const [total, setTotal] = useState(CATALOG_META.count);
   useEffect(() => {
     let gone = false;
     void loadCatalog().then((data) => {
       if (gone) return;
       setList(data.list);
-      setTotal(data.count);
     });
     return () => {
       gone = true;
@@ -80,10 +78,6 @@ export function Catalog() {
         <header>
           <div>
             <h2 id="catalog-title">{t("addApp")}</h2>
-            <p>
-              {t("catalogLead")}{" "}
-              <span className="muted">{t("catalogCount", { n: total || CATALOG_META.count || items.length })}</span>
-            </p>
           </div>
           <button type="button" className="icon-x" onClick={store.closeOverlay} aria-label={t("close")}>
             <Icon icon={X} size={18} />
@@ -97,14 +91,6 @@ export function Catalog() {
             placeholder={t("search")}
             aria-label={t("searchLabel")}
           />
-          <div className="chips">
-            {GROUPS.map((item) => (
-              <button key={item.id} type="button" data-group={item.id} className={cx(group === item.id && "on")} onClick={() => setGroup(item.id)}>
-                {t(`group.${item.id}`)}
-                {groupCounts.get(item.id) ? <span className="chip-n">{groupCounts.get(item.id)}</span> : null}
-              </button>
-            ))}
-          </div>
         </div>
         {custom ? (
           <form
@@ -153,7 +139,21 @@ export function Catalog() {
             </div>
           </form>
         ) : (
-          <VirtualGrid items={items} counts={counts} lang={lang} t={t} onCustom={() => setCustom(true)} onAdd={(id) => void store.addFromCatalog(id)} />
+          <div className="catalog-panes" data-catalog-panes="1">
+            <nav className="catalog-nav" data-col="1" aria-label={t("catalogColType")}>
+              <h3>{t("catalogColType")}</h3>
+              {GROUPS.map((item) => (
+                <button key={item.id} type="button" data-group={item.id} className={cx("catalog-nav-row", group === item.id && "on")} onClick={() => setGroup(item.id)}>
+                  <span>{t(`group.${item.id}`)}</span>
+                  {groupCounts.get(item.id) ? <span className="chip-n">{groupCounts.get(item.id)}</span> : null}
+                </button>
+              ))}
+            </nav>
+            <div className="catalog-apps" data-col="2" aria-label={t("catalogColApps")}>
+              <h3>{t("catalogColApps")}</h3>
+              <VirtualGrid items={items} counts={counts} lang={lang} t={t} onCustom={() => setCustom(true)} onAdd={(id) => void store.addFromCatalog(id)} onPublish={(entry) => void store.publishApp(entry)} />
+            </div>
+          </div>
         )}
       </section>
     </div>
@@ -167,6 +167,7 @@ function VirtualGrid({
   t,
   onCustom,
   onAdd,
+  onPublish,
 }: {
   items: CatalogEntry[];
   counts: Map<string, number>;
@@ -174,6 +175,7 @@ function VirtualGrid({
   t: (key: string, vars?: Record<string, string | number>) => string;
   onCustom: () => void;
   onAdd: (id: string) => void;
+  onPublish: (entry: CatalogEntry) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0);
@@ -216,22 +218,39 @@ function VirtualGrid({
             const hasIcon = !!iconSource(entry.icon, entry.id);
             const title = displayName(entry, lang);
             return (
-              <button
+              <div
                 key={entry.id}
-                type="button"
                 className="card"
                 data-catalog-id={entry.id}
                 data-ns={entry.ns}
                 title={[displayHint(entry, lang), entry.custom ? null : entry.url].filter(Boolean).join("\n")}
-                onClick={() => (entry.custom ? onCustom() : onAdd(entry.id))}
               >
-                <span className={cx("mark", hasIcon && "has-icon", !hasIcon && needsRing(entry.color) && "ring")} style={hasIcon ? undefined : { background: entry.color }}>
-                  {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={title} host={entry.iconHost} />}
-                </span>
-                <span className={cx("card-name", title.length > 10 && "long")}>{title}</span>
-                <span className="hint">{cardSubtitle(entry, lang, (group) => t(`group.${group}`), t("customSub"))}</span>
-                {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
-              </button>
+                <button
+                  type="button"
+                  className="card-main"
+                  onClick={() => (entry.custom ? onCustom() : onAdd(entry.id))}
+                >
+                  <span className={cx("mark", hasIcon && "has-icon", !hasIcon && needsRing(entry.color) && "ring")} style={hasIcon ? undefined : { background: entry.color }}>
+                    {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={title} host={entry.iconHost} />}
+                  </span>
+                  <span className={cx("card-name", title.length > 10 && "long")}>{title}</span>
+                  <span className="hint">{cardSubtitle(entry, lang, (group) => t(`group.${group}`), t("customSub"))}</span>
+                  {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
+                </button>
+                {entry.custom ? null : (
+                  <button
+                    type="button"
+                    className="card-publish"
+                    data-action="publish"
+                    data-publish-id={entry.id}
+                    title={t("publishApp")}
+                    aria-label={t("publishApp")}
+                    onClick={() => onPublish(entry)}
+                  >
+                    <Icon icon={AppWindow} size={14} />
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>

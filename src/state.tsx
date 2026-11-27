@@ -7,7 +7,7 @@ import { isPaused, leastRecentlyUsedEnabled, nextTheme, quietScheduleActive } fr
 import type { AddTileInput, ProxyInput, ProxyTest, Settings, Snapshot, Tile, TilePatch } from "./lib/types.ts";
 
 export type SettingsTab = "general" | "notifications" | "appearance" | "ai" | "plan" | "about";
-export type OverlayName = "catalog" | "settings" | "swap" | "network" | "inbox";
+export type OverlayName = "catalog" | "settings" | "swap" | "network" | "inbox" | "messages";
 
 type MenuState = { tileId: string; x: number; y: number };
 
@@ -32,6 +32,7 @@ type Store = {
   openInboxItem: (item: import("./lib/types.ts").InboxItem) => void;
   inboxMark: (id: string | null, read: boolean) => Promise<void>;
   inboxClear: () => Promise<void>;
+  publishApp: (entry: { id?: string; catalogId?: string; name: string; url: string; color: string; icon: string }) => Promise<void>;
   assistant: boolean;
   setAssistant: (open: boolean) => Promise<void>;
   retryTile: (id: string, mode?: string) => Promise<void>;
@@ -224,12 +225,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       assistant,
       flash: (message: string) => setNotice(message),
       openInbox: () => {
-        setOverlay("inbox");
+        setMenu(null);
+        setOverlay("messages");
       },
       openInboxItem: (item) => {
         void (async () => {
-          apply(await backend.inboxMark(item.id, true));
-          apply(await backend.focusTile(item.tileId));
+          try {
+            apply(await backend.inboxOpen(item.id));
+          } catch {
+            apply(await backend.inboxMark(item.id, true));
+            apply(await backend.focusTile(item.tileId));
+          }
         })();
         setOverlay(null);
       },
@@ -238,6 +244,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       inboxClear: async () => {
         apply(await backend.inboxClear());
+      },
+      publishApp: async (entry) => {
+        const catalogId = entry.catalogId || entry.id || "";
+        let png: string | null = null;
+        try {
+          const img = document.querySelector(`[data-catalog-id="${catalogId}"] img.brand-icon, [data-tile-id] img`) as HTMLImageElement | null;
+          if (img && img.naturalWidth > 0) {
+            const canvas = document.createElement("canvas");
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, 256, 256);
+              png = canvas.toDataURL("image/png");
+            }
+          }
+        } catch {
+          png = null;
+        }
+        try {
+          const result = await backend.publishApp(
+            { catalogId, name: entry.name, url: entry.url, color: entry.color, icon: entry.icon },
+            png,
+          );
+          if (result.ok) setNotice(t("publishedTo", { path: result.shortcut || result.folder }));
+          else setNotice(t("publishFailed", { error: result.error || "" }));
+        } catch (caught) {
+          fail(caught);
+        }
       },
       setAssistant: async (open) => {
         setAssistantOpen(open);

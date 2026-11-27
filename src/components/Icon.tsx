@@ -15,9 +15,11 @@ export function Icon({
 }
 
 export {
+  AppWindow,
   Bell,
   Bot,
   CheckCheck,
+  ChevronLeft,
   Copy,
   Languages,
   ListTree,

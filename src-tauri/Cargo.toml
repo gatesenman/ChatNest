@@ -1,6 +1,6 @@
 [package]
 name = "chatnest"
-version = "0.6.2"
+version = "0.7.0"
 description = "One window for the web apps you already use."
 authors = ["ChatNest"]
 edition = "2021"
@@ -48,6 +48,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Threading",
   "Win32_System_LibraryLoader",
   "Win32_Graphics_Gdi",
+  "Win32_UI_Shell",
 ] }
 
 [profile.release]

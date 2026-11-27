@@ -11,6 +11,7 @@ import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
 import { displayName, findCatalog, loadCatalog } from "../lib/catalog.ts";
 import { Icon, Bell, Moon, Pause, Play, Plus, RotateCw, Settings, Sparkles, Lock } from "./Icon.tsx";
+import { Messages } from "./Messages.tsx";
 
 export function Logo({ size = 30 }: { size?: number }) {
   return (
@@ -112,7 +113,7 @@ export function Sidebar() {
         </button>
       </div>
       <div className="dock">
-        <button type="button" className={cx("dock-btn", store.overlay === "inbox" && "on")} aria-label={t("inboxTitle")} onClick={store.openInbox}>
+        <button type="button" className={cx("dock-btn", store.overlay === "messages" && "on")} data-dock="messages" aria-label={t("messagesTitle")} onClick={store.openInbox}>
           <Icon icon={Bell} />
           {(snap.inboxUnread ?? 0) > 0 ? <span className="badge">{snap.inboxUnread}</span> : null}
         </button>
@@ -254,6 +255,7 @@ export function Pane() {
     void loadCatalog().then(() => setCatalogReady(true));
   }, []);
   if (!snap) return null;
+  if (store.overlay === "messages") return <Messages />;
   const tile = snap.tiles.find((item) => item.id === snap.activeId) ?? null;
   if (!tile) {
     const starters = (lang === "zh-CN"

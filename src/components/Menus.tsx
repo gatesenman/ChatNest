@@ -75,6 +75,16 @@ export function TileMenu() {
         >
           {tile.popped ? t("dockBack") : t("popOut")}
         </button>
+        <button
+          type="button"
+          data-action="publish"
+          onClick={() => {
+            void store.publishApp(tile);
+            store.closeMenu();
+          }}
+        >
+          {t("publishApp")}
+        </button>
         <button type="button" data-action="network" onClick={() => store.openNetwork(tile.id)}>
           {t("networkMenu")}
           {tile.proxy && tile.proxy.mode !== "system" ? ` · ${t(`proxyMode.${tile.proxy.mode}`)}` : ""}

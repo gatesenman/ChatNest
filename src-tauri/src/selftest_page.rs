@@ -16,21 +16,47 @@ const TALL: &str = "<html><head><title>tall</title></head><body style=\"margin:0
 const NOTIFY: &str = r#"<html><head><title>notify</title></head><body>notify test<script>
 function fire(body){ return Notification.requestPermission().then(function(p){ var n=new Notification('ChatNest test',{body:body||'page notification',tag:'p1'}); n.onclick=function(){ document.title='clicked-page'; }; return p; }); }
 function fireSw(){ return navigator.serviceWorker.register('/sw.js').then(function(){ return navigator.serviceWorker.ready; }).then(function(r){ return r.showNotification('ChatNest SW test',{body:'service worker notification',tag:'s1'}); }).then(function(){ return 'ok'; }); }
-function push(){ return navigator.serviceWorker.ready.then(function(r){ r.active.postMessage('push'); return 'sent'; }); }
+function push(){ return navigator.serviceWorker.ready.then(function(r){ if(r.active) r.active.postMessage('push'); return 'sent'; }); }
+function probePush(){ if(!('serviceWorker' in navigator)) return Promise.resolve('no-sw'); return navigator.serviceWorker.register('/sw.js').then(function(){ return navigator.serviceWorker.ready; }).then(function(r){ if(!r.pushManager) return 'no-pushmanager'; var key=new Uint8Array(65); key[0]=4; return r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}).then(function(){ return 'subscribed'; }, function(e){ return String((e&&(e.name+': '+e.message))||e); }); }); }
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function(e){ if (e.data==='sw-clicked') document.title='clicked-sw'; });
 </script></body></html>"#;
+
+const INBOX_WECHAT: &str = r#"<html><head><title>wechat-inbox</title></head><body>
+<div class="chat_item" data-chatnest-thread="alice">
+  <div class="nickname">Alice Chen</div>
+  <div class="info"><span class="msg">Meeting moved to 19:00</span></div>
+  <span class="web_wechat_reddot_middle">2</span>
+</div>
+</body></html>"#;
+
+const INBOX_GMAIL: &str = r#"<html><head><title>gmail-inbox</title></head><body>
+<table><tr class="zA zE" data-chatnest-thread="inv1" data-legacy-thread-id="inv1">
+  <td class="yW">Billing Desk</td>
+  <td class="y6">Your invoice</td>
+  <td class="y2">Payment received</td>
+</tr></table>
+</body></html>"#;
+
+const INBOX_GENERIC: &str = r#"<html><head><title>generic-inbox</title></head><body>
+<div data-chatnest-inbox>
+  <div data-chatnest-thread="ticket-17" data-unread="1">
+    <span data-chatnest-name>Support</span>
+    <span data-chatnest-body>Your ticket was updated</span>
+  </div>
+</div>
+</body></html>"#;
 const SW: &str = r#"self.addEventListener('install', function(e){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 self.addEventListener('notificationclick', function(e){ e.notification.close(); e.waitUntil(self.clients.matchAll({includeUncontrolled:true,type:'window'}).then(function(cs){ cs.forEach(function(c){ c.postMessage('sw-clicked'); }); })); });
 self.addEventListener('message', function(e){ if (e.data==='push') self.registration.showNotification('ChatNest push test',{body:'from inside the service worker',tag:'w1'}); });
 "#;
 
-/// Serve `/wide`, `/tall`, `/notify` and `/sw.js`; returns the port.
+/// Serve `/wide`, `/tall`, `/notify`, inbox fixtures and `/sw.js`; returns the port.
 pub fn serve() -> Result<u16, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
     std::thread::spawn(move || {
-        for stream in listener.incoming().take(64) {
+        for stream in listener.incoming().take(200) {
             let Ok(mut stream) = stream else { continue };
             let mut buf = [0u8; 2048];
             let n = stream.read(&mut buf).unwrap_or(0);
@@ -42,6 +68,12 @@ pub fn serve() -> Result<u16, String> {
                 (NOTIFY, "text/html")
             } else if path.starts_with("/sw.js") {
                 (SW, "application/javascript")
+            } else if path.starts_with("/inbox-wechat") {
+                (INBOX_WECHAT, "text/html")
+            } else if path.starts_with("/inbox-gmail") {
+                (INBOX_GMAIL, "text/html")
+            } else if path.starts_with("/inbox-generic") {
+                (INBOX_GENERIC, "text/html")
             } else {
                 (WIDE, "text/html")
             };
@@ -305,7 +337,104 @@ fn run_notify(app: &AppHandle, id: &str, other: &str, port: u16) -> Vec<Step> {
     let icon = crate::diag::data_root().join("toast-icons").join(format!("{id}.png"));
     let size = std::fs::metadata(&icon).map(|meta| meta.len()).unwrap_or(0);
     out.push(Step { name: "toast-icon", ok: size > 200, detail: format!("{} bytes={size}", icon.display()) });
+
+    let _ = tile_eval(
+        app,
+        id,
+        "window.__cnPush='pending'; probePush().then(function(v){window.__cnPush=String(v);},function(e){window.__cnPush=String((e&&(e.name+': '+e.message))||e);}); return 'armed';",
+    );
+    let mut probe = String::new();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(8) {
+        probe = tile_eval(app, id, "return window.__cnPush||'';");
+        if !probe.is_empty() && probe != "pending" && probe != "armed" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let lower = probe.to_ascii_lowercase();
+    let unavailable = lower.contains("no-pushmanager")
+        || lower.contains("no-sw")
+        || lower.contains("abort")
+        || lower.contains("push service")
+        || lower.contains("not supported")
+        || lower.contains("denied")
+        || lower.contains("failed");
+    out.push(Step {
+        name: "push-api-unavailable",
+        ok: unavailable && !lower.contains("subscribed"),
+        detail: format!("probe={probe} (Web Push is not available in WebView2; this step passes only when subscribe fails or PushManager is missing)"),
+    });
+
+    out.push(wait_inbox_title("ChatNest test", "page", Duration::from_secs(6), "messages-notification"));
+    out.extend(open_messages_and_shot(app, "messages-captured", "ChatNest test"));
+
+    out.extend(run_adapters(app, id, port));
     crate::selftest::shot_point("notify");
     crate::notify::clear_tile(app, id);
+    out
+}
+
+fn wait_inbox_title(title: &str, source: &str, limit: Duration, name: &'static str) -> Step {
+    let start = Instant::now();
+    let mut last = String::new();
+    while start.elapsed() < limit {
+        let items = crate::session::inbox_items();
+        last = items
+            .iter()
+            .map(|item| format!("{}|{}|{}|{}", item.source, item.tile_name, item.title, item.body))
+            .collect::<Vec<_>>()
+            .join(" ;; ");
+        if items.iter().any(|item| item.title.contains(title) && (source.is_empty() || item.source.contains(source))) {
+            return Step { name, ok: true, detail: last };
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Step { name, ok: false, detail: format!("missing {title} source={source} have={last}") }
+}
+
+fn open_messages_and_shot(app: &AppHandle, shot: &'static str, title: &str) -> Vec<Step> {
+    let mut out = Vec::new();
+    let opened = crate::selftest::eval_text(
+        app,
+        r#"var b=document.querySelector('[data-dock="messages"]'); if(!b) return 'missing'; b.click(); return 'messages';"#,
+    );
+    let start = Instant::now();
+    let mut ui = String::new();
+    while start.elapsed() < Duration::from_secs(4) {
+        ui = crate::selftest::eval_text(
+            app,
+            "var p=document.querySelector('[data-messages]'); if(!p) return 'missing'; var items=[].slice.call(document.querySelectorAll('[data-msg-title]')).map(function(el){return el.getAttribute('data-msg-title');}); return 'open empty='+(p.getAttribute('data-messages-empty')||'')+' titles='+items.join(',');",
+        );
+        if ui.contains("open") && (title.is_empty() || ui.contains(title)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let parked = crate::selftest::wait_parked_pub(app, Duration::from_secs(2));
+    crate::selftest::shot_point(shot);
+    let closed = crate::selftest::eval_text(app, "var b=document.querySelector('[data-messages-close]'); if(!b) return 'no-close'; b.click(); return 'closed';");
+    std::thread::sleep(Duration::from_millis(200));
+    let ok = opened.contains("messages") && ui.contains("open") && (title.is_empty() || ui.contains(title));
+    out.push(Step { name: shot, ok, detail: format!("click={opened} ui={ui} parked={} close={closed}", parked.ok) });
+    out
+}
+
+fn run_adapters(app: &AppHandle, id: &str, port: u16) -> Vec<Step> {
+    let mut out = Vec::new();
+    for (path, title_wait, expect, step) in [
+        ("/inbox-wechat", "wechat-inbox", "Alice Chen", "messages-adapter-wechat"),
+        ("/inbox-gmail", "gmail-inbox", "Billing Desk", "messages-adapter-gmail"),
+        ("/inbox-generic", "generic-inbox", "Support", "messages-adapter-generic"),
+    ] {
+        navigate(app, id, &format!("http://127.0.0.1:{port}{path}"));
+        let loaded = wait_title(app, id, title_wait, Duration::from_secs(8));
+        let found = wait_inbox_title(expect, "inpage", Duration::from_secs(8), step);
+        out.push(Step {
+            name: step,
+            ok: loaded && found.ok,
+            detail: format!("loaded={loaded} {}", found.detail),
+        });
+    }
     out
 }

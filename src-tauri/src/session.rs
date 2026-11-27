@@ -60,6 +60,22 @@ struct Report {
     host: Option<String>,
     #[serde(default)]
     nid: Option<String>,
+    #[serde(default)]
+    items: Option<Vec<InpageItem>>,
+}
+
+#[derive(Deserialize, Clone)]
+struct InpageItem {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    thread: String,
+    #[serde(default)]
+    unread: Option<u32>,
 }
 
 pub enum ReportEffect {
@@ -94,6 +110,41 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
         }
     }
     let _ = enforce(&mut model, now_ms());
+    if let Some(spec) = crate::publish::load_spec() {
+        if model.tiles.is_empty() {
+            let now = now_ms();
+            let id = new_id();
+            model.tiles.push(Tile {
+                id: id.clone(),
+                token: new_token(),
+                catalog_id: spec.catalog_id,
+                name: spec.name,
+                url: spec.url,
+                color: spec.color,
+                icon: spec.icon,
+                emoji: None,
+                muted: false,
+                quiet: false,
+                keep_awake: true,
+                zoom: 1.0,
+                unread: 0,
+                title_unread: 0,
+                dom_unread: 0,
+                dom_unread_at: 0,
+                notify_unread: 0,
+                last_used: now,
+                sleeping: false,
+                enabled: true,
+                last_restart_at: 0,
+                memory_mb: None,
+                last_error: None,
+                sample: false,
+                proxy: Default::default(),
+                popped: false,
+            });
+            model.active_id = Some(id);
+        }
+    }
     let mut cleared = 0u32;
     for tile in &mut model.tiles {
         if tile.unread != 0 || tile.title_unread != 0 || tile.dom_unread != 0 {
@@ -248,7 +299,11 @@ fn snapshot_of(session: &Session) -> Snapshot {
         trial_ends_at: trial_ends_at(session.model.trial_started_at),
         quiet_now: quiet_schedule_active(&session.model.settings, weekday, minutes),
         paused: is_paused(&session.model.settings, now),
-        brand_name: brand().name.clone(),
+        brand_name: if crate::publish::requested() {
+            session.model.tiles.first().map(|tile| tile.name.clone()).unwrap_or_else(|| brand().name.clone())
+        } else {
+            brand().name.clone()
+        },
         version: brand().version.clone(),
         desktop: true,
         shot: session.shot.clone(),
@@ -259,6 +314,7 @@ fn snapshot_of(session: &Session) -> Snapshot {
         ai_has_key: crate::vault::get("ai").is_some_and(|key| !key.is_empty()),
         assistant_open: session.assistant_open,
         route_note: session.model.active_id.as_ref().and_then(|id| session.route_notes.get(id).cloned()),
+        standalone: crate::publish::requested(),
     }
 }
 
@@ -310,6 +366,9 @@ pub fn set_quitting(app: &AppHandle, quitting: bool) {
 }
 
 pub fn close_to_tray(app: &AppHandle) -> bool {
+    if crate::publish::requested() {
+        return false;
+    }
     lock().model.settings.close_to_tray
 }
 
@@ -919,6 +978,13 @@ pub fn handle_report(app: &AppHandle, raw: &str) -> ReportEffect {
             crate::notify::incoming(app, &report.id, &heading, &body, report.nid, "page");
             ReportEffect::None
         }
+        "inpage" => {
+            let id = report.id.clone();
+            let items = report.items.unwrap_or_default();
+            drop(session);
+            inbox_upsert_inpage(app, &id, &items);
+            ReportEffect::None
+        }
         "dom" => {
             let Some(count) = report.count else {
                 return ReportEffect::None;
@@ -1093,8 +1159,22 @@ pub fn route_note(id: &str) -> Option<String> {
 }
 
 pub fn inbox_push(id: &str, title: &str, body: &str, source: &str) {
+    inbox_push_full(id, title, body, source, "", "");
+}
+
+fn inbox_push_full(id: &str, title: &str, body: &str, source: &str, link: &str, thread: &str) {
     let mut session = lock();
     let Some(tile) = session.model.tiles.iter().find(|tile| tile.id == id).cloned() else { return };
+    let title: String = title.chars().take(160).collect();
+    let body: String = body.chars().take(400).collect();
+    let link: String = link.chars().take(500).collect();
+    let thread: String = thread.chars().take(200).collect();
+    // Collapse an identical notification that arrived by two paths (page shim + WebView2).
+    if session.model.inbox.iter().any(|item| {
+        item.tile_id == id && item.title == title && item.body == body && now_ms() - item.at < 2_000
+    }) {
+        return;
+    }
     let item = InboxItem {
         id: format!("n{:x}{:x}", now_ms(), session.model.inbox.len()),
         tile_id: tile.id,
@@ -1102,15 +1182,104 @@ pub fn inbox_push(id: &str, title: &str, body: &str, source: &str) {
         color: tile.color,
         icon: tile.icon,
         catalog_id: tile.catalog_id,
-        title: title.chars().take(160).collect(),
-        body: body.chars().take(400).collect(),
+        title,
+        body,
         at: now_ms(),
         read: false,
         source: source.into(),
+        link,
+        thread,
     };
     session.model.inbox.insert(0, item);
     session.model.inbox.truncate(300);
     session.dirty = true;
+}
+
+fn inpage_fingerprint(tile_id: &str, item: &InpageItem) -> String {
+    if !item.thread.is_empty() {
+        format!("{tile_id}|t|{}", item.thread)
+    } else {
+        format!("{tile_id}|m|{}|{}", item.title, item.body)
+    }
+}
+
+/// Merge visible in-app threads from a tile adapter into the inbox.
+/// New or changed unread threads are added; existing rows are updated in place.
+/// Does not toast (the Notification API path still does); the messages page and
+/// unread badge pick these up through the same persisted inbox.
+fn inbox_upsert_inpage(app: &AppHandle, id: &str, items: &[InpageItem]) {
+    let mut added = 0u32;
+    {
+        let mut session = lock();
+        let Some(tile) = session.model.tiles.iter().find(|tile| tile.id == id).cloned() else { return };
+        let now = now_ms();
+        for incoming in items.iter().take(40) {
+            let title: String = incoming.title.chars().take(160).collect();
+            let body: String = incoming.body.chars().take(400).collect();
+            if title.is_empty() && body.is_empty() {
+                continue;
+            }
+            let unread = incoming.unread.unwrap_or(1);
+            let fp = inpage_fingerprint(id, incoming);
+            if let Some(existing) = session.model.inbox.iter_mut().find(|item| {
+                inpage_fingerprint(&item.tile_id, &InpageItem {
+                    title: item.title.clone(),
+                    body: item.body.clone(),
+                    link: item.link.clone(),
+                    thread: item.thread.clone(),
+                    unread: None,
+                }) == fp
+            }) {
+                let changed = existing.body != body || existing.title != title;
+                if changed {
+                    existing.title = title;
+                    existing.body = body;
+                    existing.link = incoming.link.chars().take(500).collect();
+                    existing.at = now;
+                    if unread > 0 {
+                        existing.read = false;
+                    }
+                    session.dirty = true;
+                }
+                continue;
+            }
+            if unread == 0 {
+                continue;
+            }
+            let n = session.model.inbox.len();
+            session.model.inbox.insert(0, InboxItem {
+                id: format!("n{:x}{:x}", now, n),
+                tile_id: tile.id.clone(),
+                tile_name: tile.name.clone(),
+                color: tile.color.clone(),
+                icon: tile.icon.clone(),
+                catalog_id: tile.catalog_id.clone(),
+                title,
+                body,
+                at: now,
+                read: false,
+                source: "inpage".into(),
+                link: incoming.link.chars().take(500).collect(),
+                thread: incoming.thread.chars().take(200).collect(),
+            });
+            added += 1;
+        }
+        session.model.inbox.truncate(300);
+        if added > 0 {
+            session.dirty = true;
+        }
+    }
+    if added > 0 {
+        let _ = publish(app);
+    }
+}
+
+/// Mark a message read, focus its tile, and ask the page to open the thread when a link exists.
+pub fn inbox_open(_app: &AppHandle, id: &str) -> Option<(String, String, String)> {
+    inbox_mark(Some(id), true);
+    let session = lock();
+    let item = session.model.inbox.iter().find(|item| item.id == id)?;
+    Some((item.tile_id.clone(), item.link.clone(), item.thread.clone()))
 }
 
 pub fn inbox_mark(id: Option<&str>, read: bool) {
@@ -1127,6 +1296,10 @@ pub fn inbox_clear() {
     let mut session = lock();
     session.model.inbox.clear();
     session.dirty = true;
+}
+
+pub fn inbox_items() -> Vec<crate::model::InboxItem> {
+    lock().model.inbox.clone()
 }
 
 pub fn inbox_unread_items() -> Vec<(String, String, String)> {

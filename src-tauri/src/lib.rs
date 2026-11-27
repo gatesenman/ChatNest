@@ -3,11 +3,13 @@ mod ai;
 mod favicon;
 mod icon_pack;
 use crate::icon_pack::{catalog_icon_missing, catalog_icon_stats, catalog_icons};
+use crate::publish::publish_app;
 mod fit;
 mod logic;
 mod model;
 mod notify;
 mod proxy;
+pub mod publish;
 mod selftest;
 mod selftest_page;
 mod selftest_proxy;
@@ -36,7 +38,7 @@ pub fn run() {
         ));
     // The self-test runs on its own profile next to the user's real window; it must not
     // hand itself to (or steal) the running instance.
-    let builder = if selftest::requested() {
+    let builder = if selftest::requested() || publish::requested() {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -52,8 +54,11 @@ pub fn run() {
             diag::line("setup enter");
             session::install(app.handle())?;
             diag::line("setup state saved");
-            if let Err(error) = tray::install(app.handle()) {
-                eprintln!("chatnest tray: {error}");
+            publish::apply_window(app.handle());
+            if !publish::requested() {
+                if let Err(error) = tray::install(app.handle()) {
+                    eprintln!("chatnest tray: {error}");
+                }
             }
             let window = app
                 .get_webview_window("main")
@@ -143,6 +148,8 @@ pub fn run() {
             retry_tile,
             inbox_mark,
             inbox_clear,
+            inbox_open,
+            publish_app,
             set_assistant,
             set_ai_key,
             assistant_run,
@@ -628,6 +635,34 @@ async fn inbox_clear(app: tauri::AppHandle) -> Result<Snapshot, String> {
         Ok(session::publish(&app))
     })
     .await
+}
+
+#[tauri::command]
+async fn inbox_open(app: tauri::AppHandle, id: String) -> Result<Snapshot, String> {
+    off_ui(move || {
+        let opened = session::inbox_open(&app, &id);
+        if let Some((tile_id, link, thread)) = opened {
+            let _ = tiles::focus(&app, &tile_id);
+            if !link.is_empty() || !thread.is_empty() {
+                let safe_link = js_single_arg(&link);
+                let safe_thread = js_single_arg(&thread);
+                if let Some(webview) = app.get_webview(&tiles::label(&tile_id)) {
+                    let _ = webview.eval(format!(
+                        "window.__chatnestOpen && window.__chatnestOpen('{safe_link}','{safe_thread}')"
+                    ));
+                }
+            }
+        }
+        Ok(session::publish(&app))
+    })
+    .await
+}
+
+fn js_single_arg(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| *ch != '\\' && *ch != '\'' && *ch != '\n' && *ch != '\r')
+        .collect()
 }
 
 #[tauri::command]

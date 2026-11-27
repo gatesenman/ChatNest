@@ -328,7 +328,8 @@ p { margin: 0; }
   gap: 12px;
   padding: 18px 18px 0;
 }
-.catalog header h2, .settings h3, .settings h2 { margin: 0 0 4px; }
+.catalog header h2, .settings h3, .settings h2 { margin: 0; }
+.dialog.catalog { height: min(760px, calc(100vh - 48px)); width: min(1100px, 100%); }
 .catalog header p, .settings p { color: var(--muted); }
 .icon-x {
   width: 32px;
@@ -707,7 +708,6 @@ button, .card, .chips button, .tile, .dock-btn { touch-action: manipulation; -we
 .assistant-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .app.assistant-open .pane { /* the native tile shrinks in Rust; this keeps the shell aligned */ }
 
-.catalog header p { line-height: 1.45; max-width: 62ch; }
 
 /* Monochrome marks flagged at pack-build time: keep them visible on every theme. */
 .brand-icon.tone-dark,
@@ -718,3 +718,54 @@ button, .card, .chips button, .tile, .dock-btn { touch-action: manipulation; -we
 }
 .brand-icon.tone-dark { background: #f4f3ef; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
 .brand-icon.tone-light { background: #24262b; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+
+
+/* 0.7.0: first-class three-column messages page (fills the pane, parks the tile). */
+.messages-page { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--pane); color: var(--text); }
+.messages-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 12px; flex-wrap: wrap; }
+.messages-head h1 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
+.messages-head .muted { margin: 4px 0 0; }
+.messages-cols { display: grid; grid-template-columns: minmax(160px, 200px) minmax(200px, 260px) 1fr; flex: 1; min-height: 0; border-top: 1px solid var(--sb-edge); }
+.messages-col { overflow: auto; border-right: 1px solid var(--sb-edge); padding: 10px 8px 16px; min-width: 0; }
+.messages-col:last-child { border-right: 0; }
+.messages-col h2 { margin: 4px 8px 10px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.messages-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; border-radius: 10px; padding: 9px 10px; }
+.messages-row:hover { background: var(--sb-plate); }
+.messages-row.on { background: color-mix(in srgb, var(--sb-accent) 14%, transparent); }
+.messages-row .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
+.messages-row .count, .messages-row .badge { margin-left: auto; width: auto; flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--sb-accent); color: var(--sb-accent-ink); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.messages-row.account .mark { width: 28px; height: 28px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; flex-shrink: 0; }
+.messages-back { display: none; }
+.messages-list .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--muted); padding: 20px 12px; line-height: 1.5; max-width: 46ch; }
+.messages-page .inbox-digest { margin: 0 20px 10px; }
+@media (max-width: 900px) {
+  .messages-cols { grid-template-columns: 1fr; }
+  .messages-col { border-right: 0; }
+  .messages-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: inherit; padding: 6px 8px; margin: 0 0 6px; border-radius: 8px; }
+  .messages-cols[data-level="1"] .messages-col:not([data-col="1"]) { display: none; }
+  .messages-cols[data-level="2"] .messages-col:not([data-col="2"]) { display: none; }
+  .messages-cols[data-level="3"] .messages-col:not([data-col="3"]) { display: none; }
+  .messages-cols[data-level="1"] .messages-back { display: none; }
+}
+
+/* 0.7.0: two-pane Add App (category | apps). */
+.catalog-panes { display: grid; grid-template-columns: minmax(168px, 220px) 1fr; flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--sb-edge); margin-top: 10px; }
+.catalog-nav { overflow: auto; border-right: 1px solid var(--sb-edge); padding: 10px 8px 16px; min-width: 0; }
+.catalog-apps { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.catalog-nav h3, .catalog-apps h3 { margin: 4px 8px 10px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.catalog-nav-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; border-radius: 10px; padding: 8px 10px; }
+.catalog-nav-row:hover { background: var(--sb-plate); }
+.catalog-nav-row.on { background: color-mix(in srgb, var(--sb-accent) 14%, transparent); }
+.catalog-nav-row span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-nav-row .chip-n { margin-left: auto; opacity: 0.75; font-variant-numeric: tabular-nums; font-size: 11px; }
+.catalog-apps .grid.virt { flex: 1 1 auto; padding: 8px 14px 14px; }
+.card { position: relative; display: flex; flex-direction: column; }
+.card-main { display: flex; flex-direction: column; align-items: center; gap: inherit; border: 0; background: transparent; color: inherit; width: 100%; padding: 0; text-align: center; cursor: pointer; }
+.card-publish { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); padding: 0; }
+.card-publish:hover { background: var(--sb-accent); color: var(--sb-accent-ink); }
+.app.standalone .sidebar { display: none; }
+.app.standalone .frame { padding: 0; }
+@media (max-width: 640px) {
+  .catalog-panes { grid-template-columns: 1fr; }
+  .catalog-nav { border-right: 0; border-bottom: 1px solid var(--sb-edge); max-height: 36%; }
+}

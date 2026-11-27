@@ -9,7 +9,6 @@ import { Guard } from "./components/Guard.tsx";
 import { loadCatalog } from "./lib/catalog.ts";
 
 void loadCatalog();
-import { Inbox } from "./components/Inbox.tsx";
 import { Assistant } from "./components/Assistant.tsx";
 
 export function App() {
@@ -17,7 +16,7 @@ export function App() {
   const snap = store.snap;
   if (!snap) return null;
   return (
-    <div className={store.assistant ? "app assistant-open" : "app"} data-theme={snap.theme} data-plan={snap.plan} style={themeStyle(snap.theme)}>
+    <div className={[store.assistant ? "app assistant-open" : "app", snap.standalone ? "standalone" : ""].filter(Boolean).join(" ")} data-theme={snap.theme} data-plan={snap.plan} data-standalone={snap.standalone ? "1" : "0"} style={themeStyle(snap.theme)}>
       <Guard name="titlebar">
         <TitleBar />
       </Guard>
@@ -40,9 +39,6 @@ export function App() {
       </Guard>
       <Guard name="network" resetKey={store.overlay} onClose={store.closeOverlay}>
         <NetworkDialog />
-      </Guard>
-      <Guard name="inbox" resetKey={store.overlay} onClose={store.closeOverlay}>
-        <Inbox />
       </Guard>
     </div>
   );

@@ -46,6 +46,8 @@ export type Backend = {
   retryTile(id: string, mode?: string | null): Promise<Snapshot>;
   inboxMark(id: string | null, read: boolean): Promise<Snapshot>;
   inboxClear(): Promise<Snapshot>;
+  inboxOpen(id: string): Promise<Snapshot>;
+  publishApp(spec: { catalogId: string; name: string; url: string; color: string; icon: string }, png?: string | null): Promise<{ ok: boolean; folder: string; shortcut: string; launcher: string; error?: string | null }>;
   setAssistant(open: boolean): Promise<Snapshot>;
   setAiKey(key: string): Promise<Snapshot>;
   assistantRun(task: string, tileId?: string | null, context?: string | null): Promise<string>;
@@ -182,6 +184,8 @@ class BrowserBackend implements Backend {
   async retryTile() { return this.getState(); }
   async inboxMark() { return this.getState(); }
   async inboxClear() { return this.getState(); }
+  async inboxOpen() { return this.getState(); }
+  async publishApp() { return { ok: false, folder: "", shortcut: "", launcher: "", error: "Not available in the preview." }; }
   async setAssistant() { return this.getState(); }
   async setAiKey() { return this.getState(); }
   async assistantRun() { return "在浏览器预览里没有 AI 接口。"; }
@@ -311,6 +315,14 @@ class DesktopBackend implements Backend {
   async inboxClear() {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<Snapshot>("inbox_clear");
+  }
+  async inboxOpen(id: string) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<Snapshot>("inbox_open", { id });
+  }
+  async publishApp(spec: { catalogId: string; name: string; url: string; color: string; icon: string }, png?: string | null) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<{ ok: boolean; folder: string; shortcut: string; launcher: string; error?: string | null }>("publish_app", { spec, png: png ?? null });
   }
   async setAssistant(open: boolean) {
     const { invoke } = await import("@tauri-apps/api/core");

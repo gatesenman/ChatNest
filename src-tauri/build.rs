@@ -31,6 +31,8 @@ fn main() {
             "retry_tile",
             "inbox_mark",
             "inbox_clear",
+            "inbox_open",
+            "publish_app",
             "set_assistant",
             "set_ai_key",
             "assistant_run",

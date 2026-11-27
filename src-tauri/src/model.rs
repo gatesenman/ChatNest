@@ -241,6 +241,10 @@ pub struct InboxItem {
     pub at: i64,
     pub read: bool,
     pub source: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub thread: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -324,6 +328,8 @@ pub struct Snapshot {
     pub assistant_open: bool,
     #[serde(default)]
     pub route_note: Option<String>,
+    #[serde(default)]
+    pub standalone: bool,
 }
 
 #[derive(Debug, Deserialize)]
