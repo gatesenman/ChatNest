@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 — 2026-11-27
+
+Re-audit of the 0.6.1 pack. Every catalog id still has a packed, decodable icon (20,010 / 20,010), and first screens have no letter placeholders. A tighter check found 9 sites shipping a blank white square (including VOA, Radio Free Europe/Radio Liberty, Radio Farda and Radio Svoboda) even though a pack entry existed. Those official marks are now taken from each site’s own web-app icons or favicon. Çiçeksepeti, 37games and Mondosanità were also blank and are replaced. SwiftKey no longer uses the Windows logo (official swoosh from a public-domain Wikimedia file). PlayFab still has the Windows logo, and Rajasthan still has the Angular favicon (no redistributable official emblem). A few long-tail sites (youronlinechoices, antpeak, viadata, jobs2web) remain blank because no official icon was available.
+The title-bar close control no longer draws a horizontal bar through the X (the mark itself had been painted as a minus; only the two diagonal strokes remain). Minimize and maximize are unchanged.
+
 ## 0.6.1 — 2026-11-27
 
 Brand-logo audit and curation of the 20,010 packed icons.

@@ -84,7 +84,7 @@ p { margin: 0; }
 .controls i, .controls b, .controls s { display: block; background: currentColor; }
 .controls i { width: 11px; height: 1.5px; }
 .controls b { width: 10px; height: 10px; background: transparent; border: 1.5px solid currentColor; }
-.controls s { width: 11px; height: 1.5px; text-decoration: none; position: relative; }
+.controls s { width: 11px; height: 1.5px; text-decoration: none; position: relative; background: transparent; }
 .controls s::before, .controls s::after {
   content: "";
   position: absolute;
