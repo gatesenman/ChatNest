@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 — 2026-11-27
+
+- Message unread counts are compact pills again. They no longer inherit the catalog card `.count { width: 100% }` rule that stretched them into full-width orange bars. Category counts in the Add App sidebar (`.chip-n`) are unchanged, and the “already added” line on catalog cards still uses the wide `.count` style.
+- Selftest `push-api-unavailable` now waits for `probePush()` to settle instead of treating `[object Promise]` as the result.
+
 ## 0.7.0 — 2026-11-27
 
 Real message capture and a first-class three-column Messages page, plus catalog layout and standalone desktop apps.
@@ -9,8 +14,6 @@ Real message capture and a first-class three-column Messages page, plus catalog 
 - **In-app adapters.** WeChat, WhatsApp, Telegram, Gmail, Outlook, Messenger, Instagram, Facebook, X, QQ, 钉钉, 飞书 and 微博 have DOM adapters that read visible unread conversations. Every other site uses a generic adapter (Notifications API, title/badge unread, and `[data-chatnest-inbox]` rows). Selftest fixtures fire real notifications or render real DOM; nothing is pre-seeded into the inbox.
 - **Add App layout.** Categories are a left-hand list with counts; the virtualized card grid is the right-hand pane. Search and 任意网站 remain. The two-line ranking description under the title is removed.
 - **Publish as a desktop app.** A catalog card or a tile menu can publish that app as a standalone Windows app: a `.lnk` shortcut, a `.cmd` launcher, its brand icon, its own window (no catalog sidebar), and an isolated profile under `%APPDATA%\\app.chatnest.desktop\\standalone\\`. Launch with `chatnest.exe --standalone <id>`. Shortcuts land in `GrokBot-Apps\\ChatNest\\published\\` when that folder exists.
-
-After the 0.7.0 installer was cut, the tree also awaits the Web Push probe in selftest and stops message unread pills inheriting the catalog `.count { width: 100% }` rule. Those two fixes are not in the installed 0.7.0 binary.
 
 ## 0.6.2 — 2026-11-27
 

@@ -412,6 +412,7 @@ fn open_messages_and_shot(app: &AppHandle, shot: &'static str, title: &str) -> V
         std::thread::sleep(Duration::from_millis(150));
     }
     let parked = crate::selftest::wait_parked_pub(app, Duration::from_secs(2));
+    std::thread::sleep(Duration::from_millis(500));
     crate::selftest::shot_point(shot);
     let closed = crate::selftest::eval_text(app, "var b=document.querySelector('[data-messages-close]'); if(!b) return 'no-close'; b.click(); return 'closed';");
     std::thread::sleep(Duration::from_millis(200));
