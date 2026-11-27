@@ -360,8 +360,19 @@ def main() -> int:
     merge_kind: Counter = Counter()
     merged_log: list = []
 
+    # Hotmail is Outlook. Distinct from nature.com / nature.org (different stems stay unless proven).
+    CANON_HOST = {
+        "hotmail.com": "outlook.live.com",
+        "hotmail.co.uk": "outlook.live.com",
+        "hotmail.fr": "outlook.live.com",
+        "outlook.com": "outlook.live.com",
+    }
+
+    def canon_host(h: str) -> str:
+        return CANON_HOST.get(h, h)
+
     def same_org(e: dict, k: dict) -> bool:
-        if bc.apex(host_of(e)) == bc.apex(host_of(k)):
+        if canon_host(host_of(e)) == canon_host(host_of(k)) or bc.apex(host_of(e)) == bc.apex(host_of(k)):
             merge_kind["same-domain"] += 1
             return True
         if host_of(e) in DISTINCT_ORGS or host_of(k) in DISTINCT_ORGS:
@@ -487,6 +498,84 @@ def main() -> int:
     keep.sort(key=lambda e: (e.get("rank") or 10**7, e["name"].lower()))
     for e in keep:
         e.pop("curated", None) if False else None
+
+    # Consumer storefronts belong in Shopping; YouTube is Video — even when a curated row said otherwise.
+    FORCE_GROUP = {
+        "youtube.com": "video",
+        "studio.youtube.com": "video",
+        "taobao.com": "shopping",
+        "jd.com": "shopping",
+        "pinduoduo.com": "shopping",
+        "tmall.com": "shopping",
+    }
+    for e in keep:
+        h = host_of(e)
+        if h in FORCE_GROUP:
+            e["group"] = FORCE_GROUP[h]
+
+    GROUP_SUB = {
+        "messages": ("Messaging", "即时通讯"),
+        "mail": ("Email", "电子邮箱"),
+        "work": ("Workplace", "办公协作"),
+        "social": ("Social network", "社交网络"),
+        "ai": ("AI assistant", "AI 助手"),
+        "selling": ("Seller tools", "商家后台"),
+        "shopping": ("Online shopping", "网上购物"),
+        "video": ("Video", "视频平台"),
+        "music": ("Music", "音乐"),
+        "news": ("News", "新闻阅读"),
+        "cloud": ("Cloud storage", "云存储"),
+        "dev": ("Developer tools", "开发者"),
+        "design": ("Design", "设计工具"),
+        "finance": ("Payments", "财务支付"),
+        "education": ("Education", "教育"),
+        "travel": ("Travel", "旅行出行"),
+        "game": ("Gaming", "游戏"),
+        "life": ("Lifestyle", "生活服务"),
+        "search": ("Search", "搜索"),
+        "tools": ("Tools", "软件工具"),
+        "gov": ("Government services", "政务服务"),
+        "bank": ("Banking", "银行保险"),
+        "auto": ("Automotive", "汽车"),
+        "realestate": ("Real estate", "房产家居"),
+        "health": ("Health", "医疗健康"),
+        "sports": ("Sports", "体育"),
+        "tech": ("Technology", "科技数码"),
+        "business": ("Company site", "企业官网"),
+        "other": ("Website", "网站"),
+    }
+
+    def fill_sub(e: dict) -> None:
+        en, zh = GROUP_SUB.get(e["group"], ("Website", "网站"))
+        name, name_zh = e.get("name") or "", e.get("nameZh") or e.get("name") or ""
+        sub, subzh = (e.get("sub") or "").strip(), (e.get("subZh") or "").strip()
+        if not sub or sub in {name, name_zh}:
+            e["sub"] = en
+        if not subzh or subzh in {name, name_zh, sub}:
+            e["subZh"] = zh
+
+    try:
+        from pypinyin import Style, lazy_pinyin
+
+        def py_kw(text: str) -> str:
+            if not NM.HAN.search(text or ""):
+                return ""
+            full = "".join(lazy_pinyin(text))
+            init = "".join(lazy_pinyin(text, style=Style.FIRST_LETTER))
+            return " ".join(x for x in (full, init) if x)
+    except ImportError:
+        def py_kw(text: str) -> str:
+            return ""
+
+    for e in keep:
+        fill_sub(e)
+        extra = py_kw(e.get("nameZh") or "")
+        if extra:
+            kw = e.get("keywords") or ""
+            add = " ".join(p for p in extra.split() if p.lower() not in kw.lower())
+            if add:
+                e["keywords"] = (kw + " " + add).strip()
+
     groups = Counter(e["group"] for e in keep)
     order = list(b20.GROUPS[:-1]) + [g for g in NEW_GROUPS if g not in b20.GROUPS] + ["other"]
     meta.update({
@@ -501,7 +590,7 @@ def main() -> int:
     })
     shipped = []
     for e in keep:
-        item = {k: e[k] for k in ("id", "name", "nameZh", "url", "color", "group", "keepAwake", "quiet", "keywords", "icon", "iconHost", "rank", "hint", "hintZh", "curated", "sub", "subZh", "ns") if k in e and e[k] not in (None, "")}
+        item = {k: e[k] for k in ("id", "name", "nameZh", "url", "color", "group", "keepAwake", "quiet", "keywords", "icon", "iconHost", "rank", "hint", "hintZh", "curated", "sub", "subZh", "ns") if k in e and e[k] not in (None, "") and not (k in ("keepAwake", "quiet", "curated") and e[k] is False)}
         if "icon" not in item:
             item["icon"] = e["id"]
         shipped.append(item)

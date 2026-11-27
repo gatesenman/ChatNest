@@ -214,6 +214,7 @@ function VirtualGrid({
           {items.slice(sliceStart, sliceEnd).map((entry) => {
             const count = counts.get(entry.id) ?? 0;
             const hasIcon = !!iconSource(entry.icon, entry.id);
+            const title = displayName(entry, lang);
             return (
               <button
                 key={entry.id}
@@ -225,9 +226,9 @@ function VirtualGrid({
                 onClick={() => (entry.custom ? onCustom() : onAdd(entry.id))}
               >
                 <span className={cx("mark", hasIcon && "has-icon", !hasIcon && needsRing(entry.color) && "ring")} style={hasIcon ? undefined : { background: entry.color }}>
-                  {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} host={entry.iconHost} />}
+                  {entry.custom ? <span className="letter">+</span> : <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={title} host={entry.iconHost} />}
                 </span>
-                <span className="card-name">{displayName(entry, lang)}</span>
+                <span className={cx("card-name", title.length > 10 && "long")}>{title}</span>
                 <span className="hint">{cardSubtitle(entry, lang, (group) => t(`group.${group}`), t("customSub"))}</span>
                 {count > 0 ? <span className="count">{t("addedCount", { count })}</span> : null}
               </button>

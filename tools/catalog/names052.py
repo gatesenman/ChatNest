@@ -88,11 +88,47 @@ def key(s: str) -> str:
     return re.sub(r"[\W_]", "", s.lower())
 
 
+KNOWN_ACR = {"finra", "icrc", "npci", "nlm", "wto", "imf", "oecd", "ietf", "usps", "fema"}
+_HEADS = ("my", "get", "the", "try", "use", "our", "ask", "all", "best", "top", "pro", "new")
+_TAILS = tuple(sorted((
+    "platform", "updates", "playground", "online", "shop", "store", "news", "mail", "bank", "group",
+    "soft", "books", "book", "games", "game", "live", "part", "tips", "plays", "scribe", "vendor",
+    "central", "market", "world", "today", "daily", "media", "photo", "video", "radio", "travel",
+    "hotel", "health", "finance", "capital", "global", "digital", "solutions", "systems", "network",
+    "portal", "cloud", "data", "tech", "labs", "studio", "design", "mobile", "express", "direct",
+    "plus", "hub", "zone", "box", "pay", "cash", "card", "point", "line", "link", "site", "page",
+    "blog", "wiki", "forum", "chat", "apps", "app", "info", "city", "land", "house", "works",
+    "watch", "share", "base", "time", "space", "press", "post", "cast", "flow", "center", "centre",
+    "service", "services",
+), key=len, reverse=True))
+
+
+def split_compound(st: str) -> list[str]:
+    """Split myherbalife / chocolateplatform into readable words when the join is obvious."""
+    s = (st or "").lower()
+    if not s:
+        return []
+    if "-" in s or "_" in s:
+        return [p for p in re.split(r"[-_]", s) if p]
+    for h in _HEADS:
+        if s.startswith(h) and len(s) - len(h) >= 3:
+            return [h] + split_compound(s[len(h):])
+    for t in _TAILS:
+        if s.endswith(t) and len(s) - len(t) >= 3:
+            return split_compound(s[:-len(t)]) + [t]
+    return [s]
+
+
 def fallback_name(host: str) -> str:
     st = stem_of(host)
+    if st.lower() in KNOWN_ACR:
+        return st.upper()
+    if st.lower() in {"word", "blog", "shop", "news", "mail", "game", "play", "live", "home", "city", "bank", "page", "book", "film", "food", "star", "tips"}:
+        return st[:1].upper() + st[1:]
     if st.isalpha() and len(st) <= 4 and not re.search(r"[aeiouy]{2}", st):
         return st.upper()
-    return " ".join(p[:1].upper() + p[1:] for p in re.split(r"[-_]", st) if p) or host
+    parts = split_compound(st)
+    return " ".join(p[:1].upper() + p[1:] for p in parts) if parts else host
 
 
 def is_fallback_like(name: str, host: str) -> bool:

@@ -135,20 +135,5 @@ export function displayHint(entry: CatalogEntry, lang: string): string | undefin
   return entry.hint;
 }
 
-export { cardSubtitle } from "./catalog-text.ts";
 
-export function matches(entry: CatalogEntry, needle: string): boolean {
-  if (!needle) return true;
-  let host = "";
-  try {
-    host = new URL(entry.url).hostname;
-  } catch {
-    host = "";
-  }
-  const hay = `${entry.name} ${entry.nameZh ?? ""} ${entry.keywords} ${entry.group} ${host}`.toLowerCase();
-  return needle
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => hay.includes(word));
-}
+export { cardSubtitle, matches } from "./catalog-text.ts";

@@ -34,7 +34,7 @@ export function SettingsDialog() {
         <aside>
           <h2 id="settings-title">{t("settings")}</h2>
           {TABS.map((tab) => (
-            <button key={tab.id} type="button" className={cx(store.settingsTab === tab.id && "on")} onClick={() => store.openSettings(tab.id)}>
+            <button key={tab.id} type="button" data-settings-tab={tab.id} className={cx(store.settingsTab === tab.id && "on")} onClick={() => store.openSettings(tab.id)}>
               {t(tab.label)}
             </button>
           ))}
@@ -215,6 +215,7 @@ export function SettingsDialog() {
                     <button
                       key={theme.id}
                       type="button"
+                      data-theme-id={theme.id}
                       className={cx("theme-card", snap.theme === theme.id && "on")}
                       onClick={() => void store.chooseTheme(theme.id)}
                     >

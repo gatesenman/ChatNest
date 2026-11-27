@@ -4,9 +4,15 @@ dist
 .DS_Store
 *.log
 src-tauri/target
+target
 src-tauri/gen
 src-tauri/WixTools
 .idea
 .vscode
 *.local
+.env
+.env.*
+*.bak
+state.json
+**/state.json
 src-tauri/resources/icons.pack

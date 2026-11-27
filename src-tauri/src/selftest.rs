@@ -86,6 +86,16 @@ fn execute(app: &AppHandle) -> i32 {
     }
     steps.push(pass("shell", "sidebar rendered"));
 
+    // Empty window (no tiles yet): hero + starter suggestions, for first-run evidence.
+    std::thread::sleep(Duration::from_millis(800));
+    let empty = eval_text(app, "var h=document.querySelector('[data-empty]'); var s=[].slice.call(document.querySelectorAll('[data-starter]')).map(function(b){return b.getAttribute('data-starter');}); var t=h?((h.querySelector('h1')||{}).textContent||''):''; return (h?'hero':'missing')+' starters='+s.join(',')+' title='+t;");
+    shot_point("empty-state");
+    steps.push(Step {
+        name: "empty-state",
+        ok: empty.contains("hero") && (empty.contains("wechat") || empty.contains("whatsapp")) && !empty.contains("missing"),
+        detail: empty,
+    });
+
     let port = match serve_title_page() {
         Ok(port) => port,
         Err(error) => {
@@ -137,6 +147,7 @@ fn execute(app: &AppHandle) -> i32 {
     ));
     steps.push(catalog_size(app));
     steps.extend(catalog_icon_audit(app));
+    steps.extend(appearance_paper(app));
     steps.push(exercise_overlay(
         app,
         "settings",
@@ -410,6 +421,47 @@ fn catalog_filled(layout: &str) -> bool {
             .unwrap_or(false)
 }
 
+fn appearance_paper(app: &AppHandle) -> Vec<Step> {
+    let mut out = Vec::new();
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    std::thread::sleep(Duration::from_millis(300));
+    let opened = eval_text(app, "var b=document.querySelector('[data-dock=\"settings\"]'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(400));
+    let tab = eval_text(app, "var b=document.querySelector('[data-settings-tab=\"appearance\"]'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(300));
+    let pick = eval_text(app, "var b=document.querySelector('[data-theme-id=\"paper\"]'); if(!b) return 'missing'; b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(500));
+    let theme = eval_text(app, "var a=document.querySelector('.app'); return a ? (a.getAttribute('data-theme')||'') : '';");
+    shot_point("theme-paper");
+    out.push(Step {
+        name: "theme-paper-switch",
+        ok: opened == "ok" && tab == "ok" && pick == "ok" && theme == "paper",
+        detail: format!("open={opened} tab={tab} pick={pick} theme={theme}"),
+    });
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = eval_text(app, "var b=document.querySelector('.tile.add'); if(b) b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(500));
+    shot_point("catalog-light");
+    let contrast = eval_text(app, "function lum(c){var m=(c||'').match(/[\\d.]+/g); if(!m) return -1; return (0.299*m[0]+0.587*m[1]+0.114*m[2])/255;} var card=document.querySelector('.card'); if(!card) return 'no-card'; var text=lum(getComputedStyle(card.querySelector('.card-name')||card).color); var bg=lum(getComputedStyle(card).backgroundColor); var weak=[].slice.call(document.querySelectorAll('img.brand-icon.tone-dark')).filter(function(i){return lum(getComputedStyle(i).backgroundColor)<0.7;}).length; return 'text='+text.toFixed(2)+' card='+bg.toFixed(2)+' weak='+weak+' theme='+(document.querySelector('.app').getAttribute('data-theme')||'');");
+    let is_paper = contrast.contains("theme=paper");
+    let weak = contrast.contains("weak=0");
+    out.push(Step {
+        name: "theme-paper-contrast",
+        ok: is_paper && weak,
+        detail: contrast,
+    });
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    std::thread::sleep(Duration::from_millis(200));
+    let _ = eval_text(app, "var b=document.querySelector('[data-dock=\"settings\"]'); if(b) b.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = eval_text(app, "var b=document.querySelector('[data-settings-tab=\"appearance\"]'); if(b) b.click(); var t=document.querySelector('[data-theme-id=\"classic\"]'); if(t) t.click(); return 'ok';");
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = eval_text(app, "var n=document.querySelector('.scrim'); if(n) n.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 'closed';");
+    let _ = wait_ui(app, "closed", Duration::from_secs(2));
+    out
+}
+
 fn catalog_size(app: &AppHandle) -> Step {
     let opened = eval_text(app, "var b=document.querySelector('.tile.add'); if(!b) return 'missing'; b.click(); return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
@@ -428,15 +480,6 @@ fn catalog_size(app: &AppHandle) -> Step {
     }
     wide = eval_text(app, catalog_layout_js());
     shot_point("catalog");
-    let theme_before = eval_text(app, "var a=document.querySelector('.app'); return a ? (a.getAttribute('data-theme')||'') : '';");
-    let _ = eval_text(app, "var a=document.querySelector('.app'); if(a) a.setAttribute('data-theme','paper'); return 'paper';");
-    std::thread::sleep(Duration::from_millis(250));
-    shot_point("catalog-light");
-    let restore = format!(
-        "var a=document.querySelector('.app'); if(a) a.setAttribute('data-theme',{}); return 'restored';",
-        json!(theme_before)
-    );
-    let _ = eval_text(app, &restore);
     if let (Some(window), Some(original)) = (window.as_ref(), original) {
         let slim = PhysicalSize::new(((560.0 * scale) as u32).max(600), original.height);
         let _ = window.set_size(slim);
@@ -502,6 +545,19 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         ok: opened == "ok" && total >= 20000 && missing == 0 && packed >= total,
         detail: format!("click={opened} {coverage}"),
     });
+    // 1b) pinyin / alias search (weixin -> 微信)
+    let typed = eval_text(app, "var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'weixin'); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok';");
+    std::thread::sleep(Duration::from_millis(700));
+    let found = eval_text(app, "var ids=[].slice.call(document.querySelectorAll('[data-catalog-id]')).map(function(c){return c.getAttribute('data-catalog-id');}); return 'n='+ids.length+' first='+ids.slice(0,8).join(',')+' hasWechat='+(ids.indexOf('wechat')>=0);");
+    shot_point("catalog-search-weixin");
+    out.push(Step {
+        name: "catalog-search-pinyin",
+        ok: typed == "ok" && found.contains("hasWechat=true"),
+        detail: format!("typed={typed} {found}"),
+    });
+    let _ = eval_text(app, "var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} return 'cleared';");
+    std::thread::sleep(Duration::from_millis(400));
+
     // 2) first screen of several groups: no letters.
     let mut details = Vec::new();
     let mut all_ok = true;
@@ -544,6 +600,20 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         name: "icon-first-screens",
         ok: all_ok && china_lead && google_lead <= 3,
         detail: format!("{first_ids} lead=[{lead}] china-lead={china_lead} google-in-lead={google_lead} {}", details.join(" ")),
+    });
+    let both_short = lead.contains("douyin") && lead.contains("tiktok");
+    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"video\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    std::thread::sleep(Duration::from_millis(800));
+    let video_lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,18).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
+    shot_point("catalog-video");
+    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"shopping\"]'); if(b) b.click(); var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    std::thread::sleep(Duration::from_millis(800));
+    let shop_lead = eval_text(app, "return [].slice.call(document.querySelectorAll('[data-catalog-id]')).slice(0,18).map(function(c){return c.getAttribute('data-catalog-id');}).join(',');");
+    shot_point("catalog-shopping");
+    out.push(Step {
+        name: "catalog-taxonomy",
+        ok: !both_short && video_lead.split(',').any(|id| *id == "youtube") && shop_lead.split(',').any(|id| *id == "taobao") && shop_lead.split(',').any(|id| *id == "jd"),
+        detail: format!("all-lead=[{lead}] both-douyin-tiktok={both_short} video=[{video_lead}] shopping=[{shop_lead}]"),
     });
     // 3) dark monochrome logo contrast (WordPress: a black mark flagged tone=dark at pack build), valid in every theme because the chip colour is fixed.
     let typed = eval_text(app, "var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'WordPress'); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok';");

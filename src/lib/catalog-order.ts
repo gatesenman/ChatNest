@@ -78,7 +78,10 @@ export function capFamilies<T extends Orderable>(list: T[], perFamily = 2, head 
 /** Order for the default "All" view: custom action, featured apps, then rank with family caps. */
 export function orderForAll<T extends Orderable>(list: T[], lang: string): T[] {
   const byId = new Map(list.map((entry) => [entry.id, entry]));
-  const picks = lang === "zh-CN" ? interleave(FEATURED_CHINA, FEATURED_GLOBAL) : interleave(FEATURED_GLOBAL, FEATURED_CHINA.slice(0, 8));
+  // Douyin and TikTok are the same product family; Chinese leads with 抖音, English with TikTok.
+  const china = lang === "zh-CN" ? FEATURED_CHINA : FEATURED_CHINA.filter((id) => id !== "douyin").slice(0, 8);
+  const global = lang === "zh-CN" ? FEATURED_GLOBAL.filter((id) => id !== "tiktok") : FEATURED_GLOBAL;
+  const picks = lang === "zh-CN" ? interleave(china, global) : interleave(global, china);
   const lead: T[] = list.filter((entry) => entry.custom);
   const used = new Set(lead.map((entry) => entry.id));
   for (const id of picks) {

@@ -49,3 +49,23 @@ test("distinct organisations sharing a name are not merged (nature.com vs nature
   const hosts = new Set(data.services.map((entry) => new URL(entry.url).hostname.replace(/^www\./, "")));
   for (const host of ["nature.com", "nature.org"]) assert.ok(hosts.has(host), host);
 });
+
+test("hotmail is merged into Outlook; youtube is Video; consumer stores are Shopping", () => {
+  const hosts = new Map(data.services.map((entry) => [new URL(entry.url).hostname.replace(/^www\./, ""), entry]));
+  assert.equal(hosts.get("hotmail.com"), undefined);
+  assert.ok(hosts.get("outlook.live.com"));
+  assert.equal(hosts.get("youtube.com")?.group, "video");
+  for (const host of ["taobao.com", "jd.com", "pinduoduo.com", "tmall.com"]) {
+    assert.equal(hosts.get(host)?.group, "shopping", host);
+  }
+});
+
+test("card subtitles do not repeat the title", () => {
+  const label = (group: string) => group;
+  const repeats = data.services.filter((entry) => {
+    const sub = cardSubtitle(entry, "zh-CN", () => "分类", "添加任意网址");
+    const title = entry.nameZh || entry.name;
+    return !!sub && (sub === title || sub === entry.name);
+  });
+  assert.deepEqual(repeats.slice(0, 8).map((entry) => `${entry.id}:${entry.nameZh}`), []);
+});

@@ -10,9 +10,9 @@
     "preview": "vite preview --host 127.0.0.1 --port 47321 --strictPort",
     "tauri": "tauri",
     "desktop": "tauri dev",
-    "dist:linux": "tauri build --bundles deb",
-    "dist:win": "tauri build --bundles nsis",
-    "dist:mac": "tauri build --bundles dmg",
+    "dist:linux": "node scripts/prepare-icons.mjs && tauri build --bundles deb",
+    "dist:win": "node scripts/prepare-icons.mjs && tauri build --bundles nsis",
+    "dist:mac": "node scripts/prepare-icons.mjs && tauri build --bundles dmg",
     "icons": "node scripts/generate-icons.mjs",
     "brand": "node scripts/apply-brand.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts"

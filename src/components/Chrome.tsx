@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { withWindow } from "../lib/backend.ts";
 import { BRAND } from "../lib/brand.ts";
 import { cx } from "../lib/cx.ts";
@@ -9,6 +9,7 @@ import type { Tile } from "../lib/types.ts";
 import { iconSource } from "../lib/brands.ts";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
+import { displayName, findCatalog, loadCatalog } from "../lib/catalog.ts";
 import { Icon, Bell, Moon, Pause, Play, Plus, RotateCw, Settings, Sparkles, Lock } from "./Icon.tsx";
 
 export function Logo({ size = 30 }: { size?: number }) {
@@ -127,7 +128,7 @@ export function Sidebar() {
         >
           <Icon icon={store.paused ? Play : Pause} />
         </button>
-        <button type="button" className={cx("dock-btn", store.overlay === "settings" && "on")} aria-label={t("settings")} onClick={() => store.openSettings("general")}>
+        <button type="button" className={cx("dock-btn", store.overlay === "settings" && "on")} data-dock="settings" aria-label={t("settings")} onClick={() => store.openSettings("general")}>
           <Icon icon={Settings} />
         </button>
       </div>
@@ -246,20 +247,41 @@ function TileButton({
 
 export function Pane() {
   const store = useStore();
-  const { t } = useT();
+  const { t, lang } = useT();
   const snap = store.snap;
+  const [catalogReady, setCatalogReady] = useState(false);
+  useEffect(() => {
+    void loadCatalog().then(() => setCatalogReady(true));
+  }, []);
   if (!snap) return null;
   const tile = snap.tiles.find((item) => item.id === snap.activeId) ?? null;
   if (!tile) {
+    const starters = (lang === "zh-CN"
+      ? ["wechat", "whatsapp", "taobao", "gmail", "chatgpt", "alipay"]
+      : ["whatsapp", "gmail", "youtube", "chatgpt", "outlook", "notion"]
+    ).map((id) => findCatalog(id)).filter((entry): entry is NonNullable<typeof entry> => !!entry);
     return (
       <section className="pane">
-        <div className="hero">
+        <div className="hero" data-empty="1">
           <Logo size={64} />
           <h1>{t("emptyTitle")}</h1>
           <p>{t("emptyBody")}</p>
           <button type="button" className="primary" onClick={store.openCatalog}>
             {t("addApp")}
           </button>
+          {catalogReady && starters.length > 0 ? (
+            <div className="starter">
+              <p className="starter-lead">{t("starterLead")}</p>
+              <div className="starter-row">
+                {starters.map((entry) => (
+                  <button key={entry.id} type="button" className="starter-card" data-starter={entry.id} onClick={() => void store.addFromCatalog(entry.id)}>
+                    <ServiceIcon slug={entry.icon} catalogId={entry.id} letter={displayName(entry, lang)} host={entry.iconHost} />
+                    <span>{displayName(entry, lang)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </section>
     );

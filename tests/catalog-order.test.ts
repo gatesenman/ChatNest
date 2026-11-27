@@ -29,3 +29,12 @@ test("family cap keeps every entry", () => {
   assert.equal(out.length, 10);
   assert.deepEqual(out.slice(0, 2).map((s) => s.id), ["g0", "g1"]);
 });
+
+test("Chinese first screen keeps 抖音 and not TikTok; English keeps TikTok and not 抖音", () => {
+  const zh = orderForAll(data.services, "zh-CN").slice(0, 14).map((s) => s.id);
+  const en = orderForAll(data.services, "en").slice(0, 14).map((s) => s.id);
+  assert.ok(zh.includes("douyin"), String(zh));
+  assert.ok(!zh.includes("tiktok"), String(zh));
+  assert.ok(en.includes("tiktok"), String(en));
+  assert.ok(!en.includes("douyin"), String(en));
+});

@@ -436,3 +436,15 @@ my.gov.ir|My.gov.ir|伊朗政务服务
 app.google|Google Apps|Google 应用
 unisa.ac.za|UNISA|南非大学
 skypeforbusiness.com|Skype for Business|Skype for Business
+hotmail.com|Outlook|Outlook
+finra.org|FINRA|FINRA
+icrc.org|ICRC|红十字国际委员会
+npci.org.in|NPCI|印度国家支付公司
+hawaii.gov|Hawaii|夏威夷州政府
+myherbalife.com|Herbalife|如新康宝莱
+herbalife.com|Herbalife|康宝莱
+onamae.com|Onamae.com|Onamae.com
+word.tips|Word Tips|Word Tips
+novelupdates.com|Novel Updates|Novel Updates
+mathplayground.com|Math Playground|Math Playground
+chocolateplatform.com|Chocolate Platform|Chocolate Platform

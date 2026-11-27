@@ -39,9 +39,13 @@ export function loadCatalogData(): Promise<CatalogFile> {
       })
       .then((data) => {
         Object.assign(CATALOG_META, data.meta);
-        SERVICES = data.services;
+        SERVICES = data.services.map((entry) => ({
+          ...entry,
+          keepAwake: entry.keepAwake ?? false,
+          quiet: entry.quiet ?? false,
+        }));
         SKIPPED = data.skipped ?? [];
-        return data;
+        return { ...data, services: SERVICES };
       });
   }
   return pending;
