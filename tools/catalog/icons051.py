@@ -1,6 +1,7 @@
 """0.5.1 icon resolution: one real icon per catalog row, plus a contrast tone.
 
 Order per row:
+  0. Hand-curated overlay (/opt/chatnest/icon-pack2/manual/<id>.webp)
   1. Official bundled PNG (src/assets/brands/<id>.png)
   2. Simple Icons SVG for curated rows (matched by id/icon), drawn in the brand colour
   3. Site icon by host (cached per host under /opt/chatnest/icon-pack2/hosts):
@@ -38,6 +39,7 @@ SIMPLE = ROOT / "node_modules/simple-icons"
 OLD_CACHE = Path("/opt/chatnest/icon-cache")
 HOSTS = Path("/opt/chatnest/icon-pack2/hosts")
 NEG = Path("/opt/chatnest/icon-pack2/neg")
+MANUAL = Path("/opt/chatnest/icon-pack2/manual")
 SIZE = 32
 QUALITY = 72
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -366,6 +368,13 @@ def resolve_host(host: str, probe: dict | None) -> tuple[bytes | None, str]:
 def resolve_entry(entry: dict, probe: dict | None) -> tuple[bytes | None, str]:
     eid = entry["id"]
     icon = entry.get("icon") or eid
+    # 0.6.1: hand-curated marks win over bundled and fetched favicons.
+    for stem in dict.fromkeys([eid, icon]):
+        webp = MANUAL / f"{stem}.webp"
+        if webp.exists():
+            im = from_raw(webp.read_bytes())
+            if im:
+                return encode(im), "manual"
     for stem in dict.fromkeys([icon, eid]):
         png = BUNDLED / f"{stem}.png"
         if png.exists():

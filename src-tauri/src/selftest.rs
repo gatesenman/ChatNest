@@ -615,7 +615,47 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
         ok: !both_short && video_lead.split(',').any(|id| id == "youtube") && shop_lead.split(',').any(|id| id == "taobao") && shop_lead.split(',').any(|id| id == "jd"),
         detail: format!("all-lead=[{lead}] both-douyin-tiktok={both_short} video=[{video_lead}] shopping=[{shop_lead}]"),
     });
-    // 3) dark monochrome logo contrast (WordPress: a black mark flagged tone=dark at pack build), valid in every theme because the chip colour is fixed.
+    // 3) first-screen quality: no letter tiles; sampled canvas variance is not a flat/blank mark;
+    //    high-priority brands (YouTube, Amazon, 京东, Azure, OneDrive, Wikipedia) show real images.
+    let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} var g=document.querySelector('.grid.virt'); if(g) g.scrollTop=0; return 'ok';");
+    std::thread::sleep(Duration::from_millis(800));
+    let quality = eval_text(app, "function var32(img){ var c=document.createElement('canvas'); c.width=32; c.height=32; var g=c.getContext('2d'); g.drawImage(img,0,0,32,32); var d=g.getImageData(0,0,32,32).data; var n=0,s=0,vals=[]; for(var i=0;i<d.length;i+=4){ if(d[i+3]<40) continue; var y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; vals.push(y); s+=y; n++; } if(n<8) return 0; var m=s/n,v=0; for(var k=0;k<vals.length;k++){ var z=vals[k]-m; v+=z*z; } return v/n; } var cards=[].slice.call(document.querySelectorAll('[data-catalog-id]')).filter(function(c){return c.getAttribute('data-catalog-id')!=='custom';}); var sharp=[], letters=0; cards.slice(0,28).forEach(function(c){ var img=c.querySelector('img.brand-icon'); if(!img || !img.complete || img.naturalWidth===0){ letters++; return; } try{ sharp.push(var32(img)); }catch(e){ letters++; } }); sharp.sort(function(a,b){return a-b;}); var median=sharp.length?sharp[Math.floor(sharp.length/2)]:0; var weak=sharp.filter(function(v){return v<30;}).length; return 'n='+Math.min(28,cards.length)+' letters='+letters+' sharpN='+sharp.length+' median='+median.toFixed(1)+' min='+(sharp[0]||0).toFixed(1)+' weak='+weak;");
+    shot_point("catalog-icon-quality");
+    let q_letters = num_after(&quality, "letters=").unwrap_or(99);
+    let q_weak = num_after(&quality, "weak=").unwrap_or(99);
+    let q_median = quality
+        .split("median=")
+        .nth(1)
+        .and_then(|r| r.split(' ').next())
+        .and_then(|n| n.parse::<f32>().ok())
+        .unwrap_or(0.0);
+
+    let mut crit = Vec::new();
+    let mut crit_ok = true;
+    for (query, id) in [
+        ("youtube", "youtube"),
+        ("amazon", "amazon"),
+        ("京东", "jd"),
+        ("Azure", "azure"),
+        ("OneDrive", "onedrive"),
+        ("Wikipedia", "wikipedia"),
+    ] {
+        let typed = eval_text(app, &format!("var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'{query}'); i.dispatchEvent(new Event('input',{{bubbles:true}})); return 'ok';"));
+        std::thread::sleep(Duration::from_millis(700));
+        let found = eval_text(app, &format!("var c=document.querySelector('[data-catalog-id=\"{id}\"]'); var img=c&&c.querySelector('img.brand-icon'); return 'has='+(c?1:0)+' img='+(img&&img.complete&&img.naturalWidth>0?1:0)+' w='+(img?img.naturalWidth:0);"));
+        let ok = typed == "ok" && found.contains("has=1") && found.contains("img=1");
+        crit_ok &= ok;
+        crit.push(format!("{id}:[{found}]"));
+    }
+    let _ = eval_text(app, "var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} return 'cleared';");
+    std::thread::sleep(Duration::from_millis(400));
+    out.push(Step {
+        name: "icon-quality",
+        ok: q_letters == 0 && q_weak == 0 && q_median >= 200.0 && crit_ok,
+        detail: format!("first=[{quality}] critical={}", crit.join(" ")),
+    });
+
+    // 4) dark monochrome logo contrast (WordPress: a black mark flagged tone=dark at pack build), valid in every theme because the chip colour is fixed.
     let _ = eval_text(app, "var b=document.querySelector('.chips [data-group=\"all\"]'); if(b) b.click(); var i=document.querySelector('.filters input'); if(i){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,''); i.dispatchEvent(new Event('input',{bubbles:true}));} return 'ok';");
     std::thread::sleep(Duration::from_millis(400));
     let typed = eval_text(app, "var i=document.querySelector('.filters input'); if(!i) return 'missing'; var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'WordPress'); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok';");

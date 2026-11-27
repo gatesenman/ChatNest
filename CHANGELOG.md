@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 — 2026-11-27
+
+Brand-logo audit and curation of the 20,010 packed icons.
+
+- Full audit of the 0.6.0 pack: no missing icons and no letter placeholders, but many marks were soft favicon upscales, a few were the wrong brand, and some monochrome marks vanished on dark or light cards.
+- High-priority replacements were chosen by hand from official sites (apple-touch, SVG favicon, press/PWA icons), Microsoft Fabric product icons, and Simple Icons 12.4.0 (CC0, irrevocable). Sources that forbid redistribution were used only as a reference.
+- Wrong-brand fixes include Microsoft product tiles that had been showing the Windows logo (Azure, OneDrive, Outlook work, SharePoint, Visual Studio, Dynamics, Power Apps, and others), NGINX.com which had been showing the F5 logo, and gov.il / OpenReview generic document icons. 京东 now uses the official Joy mark. YouTube, Amazon, Netflix, Huawei, Tencent, QQ, Wikipedia, WeChat and others are sharper official or CC0 marks.
+- Contrast: the Irish harp and the Lowe’s chevron sit on a brand-coloured chip so they stay visible in both themes.
+- 67 catalog entries were replaced in the first pass (29 official, 3 Fabric, 2 contrast chips, 33 Simple Icons). PlayFab, SwiftKey and Rajasthan still need a unique official mark (the first two still show the Windows logo; Rajasthan’s site serves the Angular favicon).
+- New selftest `icon-quality`: no letters on the first screen, a sharpness sample, and checks that YouTube, Amazon, 京东, Azure, OneDrive and Wikipedia resolve to real images.
+
 ## 0.6.0 — 2026-11-27
 
 Ten product rounds after 0.5.2:
