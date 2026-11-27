@@ -612,7 +612,7 @@ fn catalog_icon_audit(app: &AppHandle) -> Vec<Step> {
     shot_point("catalog-shopping");
     out.push(Step {
         name: "catalog-taxonomy",
-        ok: !both_short && video_lead.split(',').any(|id| *id == "youtube") && shop_lead.split(',').any(|id| *id == "taobao") && shop_lead.split(',').any(|id| *id == "jd"),
+        ok: !both_short && video_lead.split(',').any(|id| id == "youtube") && shop_lead.split(',').any(|id| id == "taobao") && shop_lead.split(',').any(|id| id == "jd"),
         detail: format!("all-lead=[{lead}] both-douyin-tiktok={both_short} video=[{video_lead}] shopping=[{shop_lead}]"),
     });
     // 3) dark monochrome logo contrast (WordPress: a black mark flagged tone=dark at pack build), valid in every theme because the chip colour is fixed.
