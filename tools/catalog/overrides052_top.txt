@@ -448,3 +448,4 @@ word.tips|Word Tips|Word Tips
 novelupdates.com|Novel Updates|Novel Updates
 mathplayground.com|Math Playground|Math Playground
 chocolateplatform.com|Chocolate Platform|Chocolate Platform
+inbox.lv|Inbox.lv|Inbox.lv
