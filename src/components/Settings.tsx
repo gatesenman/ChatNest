@@ -226,7 +226,7 @@ export function SettingsDialog() {
                       </span>
                       <strong>{t(`theme.${theme.id}`)}</strong>
                       <span>{t(`feel.${theme.id}`)}</span>
-                      {locked ? <em>Pro</em> : null}
+                      {locked ? <em>{t("pro")}</em> : null}
                     </button>
                   );
                 })}
@@ -306,7 +306,7 @@ export function SettingsDialog() {
           {store.settingsTab === "about" ? (
             <>
               <h3>{BRAND.name}</h3>
-              <p>{BRAND.description}</p>
+              <p>{t("aboutTagline")}</p>
               <p>{t("aboutVersion", { version: BRAND.version })}</p>
               <p>{t("aboutIcons", { brand: BRAND.name })}</p>
               <p className="muted">{t("aboutDrop", { brand: BRAND.name })}</p>

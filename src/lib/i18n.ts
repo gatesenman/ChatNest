@@ -29,6 +29,7 @@ const STR: Record<string, Record<Lang, string>> = {
   pauseAll: { en: "Pause all notifications", "zh-CN": "暂停全部通知" },
   resumeAll: { en: "Resume notifications", "zh-CN": "恢复通知" },
   settings: { en: "Settings", "zh-CN": "设置" },
+  apps: { en: "Apps", "zh-CN": "应用" },
   emptyTitle: { en: "Your apps, together in one window", "zh-CN": "常用应用，集中在一个窗口" },
   emptyBody: {
     en: "Pick from the catalog, or add any website. Each app signs in on its own, and everything stays on this computer.",
@@ -276,6 +277,7 @@ const STR: Record<string, Record<Lang, string>> = {
   activate: { en: "Activate", "zh-CN": "激活" },
   previewBasic: { en: "Preview Basic limits", "zh-CN": "预览基础版限制" },
   restoreTrial: { en: "Restore the 30-day trial", "zh-CN": "恢复 30 天试用" },
+  aboutTagline: { en: "All your chats in one light window.", "zh-CN": "常用应用，集中在一个窗口" },
   aboutVersion: { en: "Version {version}. No account required. Tiles, settings, and each site’s cookies stay in this computer’s app data.", "zh-CN": "版本 {version}。无需账号。应用、设置及各网站 Cookie 均保存在本机应用数据中。" },
   aboutIcons: {
     en: "Built with Tauri 2, so Windows uses WebView2 and Mac uses WebKit. Each app uses that service’s own icon, bundled with ChatNest. A website you add keeps a copy of its icon, or a letter if none is available. {brand} is not affiliated with those services. The catalog is ranked by the Tranco research list, supplemented with a China traffic ranking.",

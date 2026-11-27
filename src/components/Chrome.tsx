@@ -76,7 +76,7 @@ export function Sidebar() {
     void store.reorder(ids);
   };
   return (
-    <nav className="sidebar" aria-label="Apps">
+    <nav className="sidebar" aria-label={t("apps")}>
       <button
         type="button"
         className="brand"

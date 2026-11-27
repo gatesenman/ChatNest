@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1 — 2026-11-27
+
+UI walk of the 0.8.0 chrome, in Paper and classic, with real window shots.
+
+- **First-run.** The intro line no longer splits 登录 across two lines. The six starter apps fit on one row instead of leaving 支付宝 alone on a second row.
+- **Accounts.** Hooked vs not-hooked protocol flags (including cookie sessions, SAML, and WebAuthn) sit in the page header, so they are visible without scrolling the detail column.
+- **Copy.** Settings → About uses the localized tagline instead of the English `brand.json` description. The theme-card plan badge reads 专业版 in the Chinese UI.
+- **Typography.** App and dialog copy uses `word-break: keep-all`, so short words such as 密码 in the network dialog do not wrap mid-character.
+
+
 ## 0.8.0 — 2026-11-27
 
 Unified account and authorization manager, with the authorization protocols that actually work in this Tauri 2 + WebView2 shell hooked for real.

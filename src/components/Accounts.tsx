@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "../state.tsx";
 import { useT } from "../lib/i18n.ts";
 import { ServiceIcon } from "./ServiceIcon.tsx";
-import { Icon, ChevronLeft, KeyRound, LogOut, Plus, Shield, Trash2, UserRound, X } from "./Icon.tsx";
+import { Icon, ChevronLeft, KeyRound, LogOut, Plus, Shield, Trash2, X } from "./Icon.tsx";
 import { findCatalog } from "../lib/catalog.ts";
 import { cx } from "../lib/cx.ts";
 import type { AuthAccount, ProtocolNote } from "../lib/types.ts";
@@ -113,6 +113,17 @@ export function Accounts() {
         <div>
           <h1 id="accounts-title">{t("accountsTitle")}</h1>
           <p className="muted">{t("accountsLead")}</p>
+          <div className="protocol-legend" data-protocol-legend="1">
+            {notes.map((note) => {
+              const zh = lang.startsWith("zh");
+              return (
+                <span key={note.id} className="protocol-legend-item" data-protocol={note.id} data-available={note.available ? "true" : "false"}>
+                  <strong>{zh ? note.titleZh : note.titleEn}</strong>
+                  <span className={cx("protocol-flag", note.available && "on")}>{note.available ? (zh ? "已接入" : "Hooked") : zh ? "未作为本程序协议接入" : "Not a ChatNest protocol"}</span>
+                </span>
+              );
+            })}
+          </div>
         </div>
         <div className="row-actions">
           <button type="button" className="ghost" data-accounts-close="1" onClick={store.closeOverlay} aria-label={t("close")}>
@@ -246,7 +257,7 @@ function ProtocolBlock({ note, lang }: { note: ProtocolNote; lang: string }) {
   return (
     <article className="protocol-note" data-protocol={note.id} data-available={note.available ? "true" : "false"}>
       <p>
-        <Icon icon={note.available ? Shield : UserRound} size={16} />{" "}
+        <Icon icon={Shield} size={16} />{" "}
         <strong>{zh ? note.titleZh : note.titleEn}</strong>
         <span className={cx("protocol-flag", note.available && "on")}>{note.available ? (zh ? "已接入" : "Hooked") : zh ? "未作为本程序协议接入" : "Not a ChatNest protocol"}</span>
       </p>
