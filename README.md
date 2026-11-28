@@ -20,7 +20,7 @@ ChatNest 把常用网站放进同一个桌面窗口：微信、WhatsApp、淘宝
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/PLACEHOLDER/chatnest/releases) 下载 Windows 安装包（`ChatNest_*_x64-setup.exe`，NSIS）。安装包未签名。首次运行需要系统已安装 WebView2（Windows 11 通常已自带；安装器会在缺失时尝试引导安装）。
+从 [GitHub Releases](https://github.com/gatesenman/ChatNest/releases) 下载 Windows 安装包（`ChatNest_*_x64-setup.exe`，NSIS）。安装包未签名。首次运行需要系统已安装 WebView2（Windows 11 通常已自带；安装器会在缺失时尝试引导安装）。
 
 macOS 构建为未签名包，仅供自行构建或从 CI 产物获取。
 
@@ -63,7 +63,7 @@ ChatNest is not affiliated with Zinbo or with any of the services in the catalog
 
 **Features.** A catalog of 20,000+ widely used sites (China and worldwide), ranked by traffic, with search by name, pinyin, or URL. Isolated sessions (you can add the same app twice). Custom websites. Per-app proxies. Desktop notifications and a unified inbox. Pop-out windows, running side by side. Sidebar themes; sites keep their own look. All data stays on this computer.
 
-**Install.** Download the Windows NSIS installer from [Releases](https://github.com/PLACEHOLDER/chatnest/releases). Builds are unsigned. Windows needs the Evergreen WebView2 runtime (included on Windows 11; the installer can bootstrap it if missing).
+**Install.** Download the Windows NSIS installer from [Releases](https://github.com/gatesenman/ChatNest/releases). Builds are unsigned. Windows needs the Evergreen WebView2 runtime (included on Windows 11; the installer can bootstrap it if missing).
 
 **Build.** Node 22+ and Rust. The icon pack ships as `src-tauri/resources/icons.pack.gz` and is decompressed by `node scripts/prepare-icons.mjs` (also run automatically from `npm run dist:*`).
 
