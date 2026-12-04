@@ -31,6 +31,11 @@ export function parseUnreadTitle(title: string): number | null {
     const found = trailingNumber(before) ?? leadingNumber(after);
     if (found != null) return found;
   }
+  const tiao = trimmed.indexOf("条未读");
+  if (tiao >= 0) {
+    const found = trailingNumber(trimmed.slice(0, tiao));
+    if (found != null) return found;
+  }
   return null;
 }
 
