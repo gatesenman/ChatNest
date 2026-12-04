@@ -21,7 +21,7 @@ export function inQuietRange(now: number, start: number, end: number): boolean {
 export function parseUnreadTitle(title: string): number | null {
   const trimmed = title.trim();
   if (!trimmed || trimmed.startsWith("\u2060")) return null;
-  const paren = /\((\d{1,4})\)/.exec(trimmed) ?? /（(\d{1,4})）/.exec(trimmed);
+  const paren = /\((\d{1,4})\)/.exec(trimmed) ?? /（(\d{1,4})）/.exec(trimmed) ?? /\[(\d{1,4})\]/.exec(trimmed);
   if (paren) return clampCount(Number(paren[1]));
   const lower = trimmed.toLowerCase();
   const at = lower.indexOf("unread");
