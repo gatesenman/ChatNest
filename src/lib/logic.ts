@@ -156,6 +156,7 @@ export function isProKey(key: string, prefix: string): boolean {
 }
 
 export function clampZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1;
   const stepped = Math.round(value * 10) / 10;
   return Math.min(2.5, Math.max(0.5, stepped));
 }
