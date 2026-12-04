@@ -21,7 +21,7 @@ export function inQuietRange(now: number, start: number, end: number): boolean {
 export function parseUnreadTitle(title: string): number | null {
   const trimmed = title.trim();
   if (!trimmed || trimmed.startsWith("\u2060")) return null;
-  const paren = /\((\d{1,4})\)/.exec(trimmed);
+  const paren = /\((\d{1,4})\)/.exec(trimmed) ?? /（(\d{1,4})）/.exec(trimmed) ?? /\[(\d{1,4})\]/.exec(trimmed);
   if (paren) return clampCount(Number(paren[1]));
   const lower = trimmed.toLowerCase();
   const at = lower.indexOf("unread");
@@ -29,6 +29,11 @@ export function parseUnreadTitle(title: string): number | null {
     const before = trimmed.slice(Math.max(0, at - 8), at);
     const after = trimmed.slice(at + "unread".length, at + "unread".length + 12);
     const found = trailingNumber(before) ?? leadingNumber(after);
+    if (found != null) return found;
+  }
+  const tiao = trimmed.indexOf("条未读");
+  if (tiao >= 0) {
+    const found = trailingNumber(trimmed.slice(0, tiao));
     if (found != null) return found;
   }
   return null;
@@ -151,6 +156,7 @@ export function isProKey(key: string, prefix: string): boolean {
 }
 
 export function clampZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1;
   const stepped = Math.round(value * 10) / 10;
   return Math.min(2.5, Math.max(0.5, stepped));
 }

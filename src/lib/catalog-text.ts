@@ -23,12 +23,13 @@ export function matches(entry: { name: string; nameZh?: string; keywords: string
   } catch {
     host = "";
   }
-  const hay = `${entry.name} ${entry.nameZh ?? ""} ${entry.keywords} ${entry.group} ${host}`.toLowerCase();
+  const hay = `${entry.name} ${entry.nameZh ?? ""} ${entry.keywords} ${entry.group} ${host}`.normalize("NFKC").toLowerCase();
   const words = needle
+    .normalize("NFKC")
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
   if (words.every((word) => hay.includes(word))) return true;
-  const compact = needle.toLowerCase().replace(/\s+/g, "");
+  const compact = needle.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
   return compact.length >= 2 && hay.includes(compact);
 }
