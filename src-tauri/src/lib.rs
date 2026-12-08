@@ -1,4 +1,5 @@
 mod updatecheck;
+use updatecheck::check_for_update;
 pub mod diag;
 mod ai;
 mod favicon;
@@ -121,7 +122,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            updatecheck::check_for_update,
+            check_for_update,
             get_state,
             sync_tiles,
             add_tile,
