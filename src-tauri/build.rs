@@ -48,6 +48,7 @@ fn main() {
             "catalog_icons",
             "catalog_icon_stats",
             "catalog_icon_missing",
+            "check_for_update",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
